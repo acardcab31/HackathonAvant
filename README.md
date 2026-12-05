@@ -1,5 +1,7 @@
 # Hackathon IA PUCP 2026 · Repositorio base
 
+> **Equipo AVANT · Producto Qasa (alerta de heladas a 3 km):** para instalar y ejecutar el producto, ver **[app/README.md](app/README.md)**.
+
 **DSC PUCP × Grupo de Inteligencia Artificial PUCP (IA-PUCP)**
 
 Convierte el pronóstico global del clima (GFS, ~27 km) en mapas de alta resolución (3 km) de humedad, temperatura y viento para la Cordillera Blanca, y llévalo a un producto que le sirva a alguien real.

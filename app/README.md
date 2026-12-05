@@ -18,8 +18,8 @@ Esta guía lleva desde clonar el repositorio hasta tener la app funcionando. Tom
 ## 1. Clonar el repositorio
 
 ```bash
-git clone <URL-del-repositorio>
-cd <carpeta-del-repositorio>
+git clone https://github.com/acardcab31/HackathonAvant.git
+cd HackathonAvant
 ```
 
 Todos los comandos siguientes se ejecutan desde la raíz del repositorio.
