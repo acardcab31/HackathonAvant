@@ -121,8 +121,41 @@ body {
 .noches button span { font-size: 12.5px; }
 .noches button[aria-pressed="true"] { background: var(--noche-2); border-color: var(--escarcha); }
 
-/* veredicto: el punto focal de la pantalla */
+/* eleccion del lugar: botones grandes, en orden alfabetico, para quien no usa mapas */
+.elegir { margin: 22px 0 0; padding-top: 20px; border-top: 1px solid var(--linea); }
+.elegir h2 { font-family: var(--serif); font-size: 28px; line-height: 1.15; margin: 0; }
+.grilla-pueblos { list-style: none; margin: 14px 0 0; padding: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.grilla-pueblos button {
+  width: 100%; min-height: 56px; padding: 8px 12px; text-align: left; cursor: pointer;
+  font: inherit; font-size: 17px; font-weight: 700; color: var(--texto);
+  background: var(--noche-2); border: 1px solid var(--linea); border-radius: var(--radio-chico);
+}
+.grilla-pueblos button:hover { border-color: var(--escarcha); }
+
+/* veredicto: el punto focal de la pantalla, escrito como una frase que se entiende sin numeros */
+.frase { font-family: var(--serif); font-size: 30px; line-height: 1.18; margin: 10px 0 0; font-weight: 500; }
+.frase strong { font-weight: 700; }
+.frase[data-nivel="alto"] strong { color: var(--escarcha-fuerte); text-decoration: underline; text-decoration-color: var(--escarcha); text-underline-offset: 5px; }
+.frase[data-nivel="medio"] strong { color: var(--escarcha); }
+.frase-frio { font-size: 19px; margin: 14px 0 0; }
+.frase-accion { font-size: 19px; margin: 10px 0 16px; padding-left: 14px; border-left: 3px solid var(--calor); } /* el borde ambar marca la accion de proteccion */
+.sin-conexion { margin: 14px 0 0; padding: 10px 12px; border-radius: var(--radio-chico); background: var(--noche-2); color: var(--escarcha); font-size: 15px; }
+.sin-conexion[hidden], .elegir[hidden], .veredicto[hidden], .detalle[hidden] { display: none; }
+.detalle > summary { cursor: pointer; font-family: var(--serif); font-size: 20px; min-height: 48px; display: flex; align-items: center; }
+.detalle-cifras { margin-top: 6px; }
+/* signo de abrir y cerrar: sin el, "Ver mas detalle" no parece tocable */
+.detalle > summary, .acerca summary { list-style: none; gap: 12px; }
+.detalle > summary::-webkit-details-marker, .acerca summary::-webkit-details-marker { display: none; }
+.detalle > summary::after, .acerca summary::after {
+  content: "+"; margin-left: auto; width: 32px; height: 32px; flex: none; display: grid; place-items: center;
+  border: 1px solid var(--linea); border-radius: 50%; font-family: var(--sans); font-size: 20px; color: var(--escarcha);
+}
+.detalle[open] > summary::after, .acerca[open] summary::after { content: "−"; }
+.lugar-alt { color: var(--texto-2); font-size: 15px; margin: 0 0 6px; }
+.sonda { background: var(--noche-1); color: var(--texto); border: 1px solid var(--linea); border-radius: var(--radio-chico); font-family: var(--sans); font-size: 13px; box-shadow: none; }
+.sonda::before { border-top-color: var(--noche-1) !important; }
 .veredicto { margin: 22px 0 0; padding: 20px 0 8px; border-top: 1px solid var(--linea); }
+.veredicto .lugar { display: flex; flex-wrap: wrap; align-items: center; gap: 0 10px; }
 .lugar { margin: 0; font-size: 15px; color: var(--texto-2); }
 .lugar #lugar-nombre { color: var(--texto); font-weight: 700; }
 .nivel { font-family: var(--serif); font-size: 34px; line-height: 1.1; margin: 8px 0 0; font-weight: 700; }
@@ -227,4 +260,6 @@ body {
   .leyenda-modo button { font-size: 12.5px; }
   .marca h1 { font-size: 34px; }
   .cifra-principal .num { font-size: 56px; }
+  .frase { font-size: 27px; }
+  .grilla-pueblos button { font-size: 16px; }
 }

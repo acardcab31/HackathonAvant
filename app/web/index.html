@@ -64,16 +64,35 @@
 
     <nav class="noches" id="noches" aria-label="Elige la noche"></nav>
 
-    <section class="veredicto" id="veredicto" aria-live="polite">
-      <p class="lugar"><span id="lugar-nombre">Elige un lugar</span> <span class="lugar-alt" id="lugar-alt"></span></p>
-      <p class="nivel" id="nivel" data-nivel="nada"></p>
-      <div class="cifras">
-        <p class="cifra-principal"><span class="num" id="prob">--</span><span class="unidad">%</span></p>
-        <p class="cifra-texto" id="prob-texto">de probabilidad de que el aire baje de 0 °C</p>
-      </div>
-      <dl class="datos" id="datos"></dl>
-      <p class="comparacion" id="comparacion"></p>
+    <section class="elegir" id="elegir" aria-labelledby="elegir-titulo" hidden>
+      <h2 id="elegir-titulo">¿Dónde está tu chacra?</h2>
+      <p class="nota">Toca tu pueblo. También puedes tocar un punto en el mapa.</p>
+      <ul class="grilla-pueblos" id="grilla-pueblos"></ul>
     </section>
+
+    <section class="veredicto" id="veredicto" aria-live="polite">
+      <p class="lugar"><span id="lugar-nombre"></span> <button type="button" class="enlace" id="cambiar-lugar">Cambiar de lugar</button></p>
+      <p class="frase" id="frase" data-nivel="nada"></p>
+      <p class="frase-frio" id="frase-frio"></p>
+      <p class="frase-accion" id="frase-accion"></p>
+      <div class="compartir">
+        <button type="button" class="btn-calor" id="escuchar" hidden>Escuchar el aviso</button>
+        <a class="btn-sobrio" id="whatsapp" href="#" target="_blank" rel="noopener">Enviar por WhatsApp</a>
+      </div>
+      <p class="sin-conexion" id="sin-conexion" role="status" hidden></p>
+    </section>
+
+    <details class="bloque detalle" id="detalle">
+      <summary>Ver más detalle</summary>
+      <div class="detalle-cifras">
+        <p class="lugar-alt" id="lugar-alt"></p>
+        <div class="cifras">
+          <p class="cifra-principal"><span class="num" id="prob">--</span><span class="unidad">%</span></p>
+          <p class="cifra-texto" id="prob-texto">de probabilidad de que el aire baje de 0 °C</p>
+        </div>
+        <dl class="datos" id="datos"></dl>
+        <p class="comparacion" id="comparacion"></p>
+      </div>
 
     <section class="bloque umbral" aria-labelledby="umbral-titulo">
       <h2 id="umbral-titulo">¿Qué cuenta como helada para ti?</h2>
@@ -94,14 +113,14 @@
     </section>
 
     <section class="bloque acciones" aria-labelledby="acciones-titulo">
-      <h2 id="acciones-titulo">Qué hacer</h2>
+      <h2 id="acciones-titulo">Qué hacer, paso a paso</h2>
       <ol id="acciones"></ol>
       <div class="compartir">
-        <a class="btn-calor" id="whatsapp" href="#" target="_blank" rel="noopener">Enviar aviso por WhatsApp</a>
         <button type="button" class="btn-sobrio" id="copiar">Copiar aviso</button>
         <span class="copiado" id="copiado" role="status" aria-live="polite"></span>
       </div>
     </section>
+    </details>
 
     <section class="bloque pueblos" aria-labelledby="pueblos-titulo">
       <h2 id="pueblos-titulo">Pueblos, de más a menos riesgo</h2>

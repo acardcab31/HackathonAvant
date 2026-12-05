@@ -35,6 +35,21 @@ const hhmm = (d) => `${String(d.getUTCHours()).padStart(2, "0")}:00`;
 const diaCorto = (d) => `${DIAS[d.getUTCDay()]} ${d.getUTCDate()}`;
 const diaLargo = (d) => `${DIAS[d.getUTCDay()]} ${d.getUTCDate()} ${MESES[d.getUTCMonth()]}`;
 
+/* Horas y temperaturas dichas como las diria una persona: "a las 5 de la madrugada", "2 grados bajo cero". */
+function horaHablada(d) {
+  const h = d.getUTCHours();
+  if (h === 0) return "a la medianoche";
+  if (h === 12) return "al mediodía";
+  const h12 = h % 12, parte = h < 6 ? "de la madrugada" : h < 12 ? "de la mañana" : h < 19 ? "de la tarde" : "de la noche";
+  return `a ${h12 === 1 ? "la 1" : "las " + h12} ${parte}`;
+}
+function grados(t) {
+  const n = Math.round(t);
+  if (n === 0) return "0 grados";
+  const a = Math.abs(n), u = a === 1 ? "grado" : "grados";
+  return n < 0 ? `${a} ${u} bajo cero` : `${a} ${u}`;
+}
+
 /* ----------------------------------------------------------------- probabilidad */
 function erf(x) {   // Abramowitz y Stegun 7.1.26, error < 1.5e-7
   const s = Math.sign(x); x = Math.abs(x);
@@ -116,6 +131,17 @@ function iniciarMapa() {
   }).addTo(mapa);
   mapa.fitBounds([[-10.28, -78.05], [-8.39, -77.09]]);
   mapa.on("click", (e) => elegirCoordenada(e.latlng.lat, e.latlng.lng));
+  // sonda: al pasar el mouse, el valor de esa celda sin tener que hacer clic
+  const sonda = L.tooltip({ direction: "top", offset: [0, -10], className: "sonda" });
+  mapa.on("mousemove", (e) => {
+    const k = estado.datos ? indicePara(e.latlng.lat, e.latlng.lng) : -1;
+    const n = estado.noches[estado.noche];
+    if (k < 0 || !n) { mapa.closeTooltip(sonda); return; }
+    const est = estadisticaNoche(n, estado.umbral);
+    sonda.setLatLng(e.latlng).setContent(`${Math.round(est.prob[k] * 100)} % de helada · mínima ${fmtT(est.tmin[k])}<br>${estado.datos.grilla.dem[k].toLocaleString("es-PE")} m · toca para ver detalle`);
+    if (!mapa.hasLayer(sonda)) sonda.addTo(mapa);
+  });
+  mapa.on("mouseout", () => mapa.closeTooltip(sonda));
   for (const [nombre, lat, lon] of PUEBLOS) {
     L.circleMarker([lat, lon], { radius: 4, color: "#070f1e", weight: 1.5, fillColor: "#eaf0f8", fillOpacity: 1, keyboard: false })
       .bindTooltip(nombre, { permanent: true, direction: "right", className: "etiqueta-pueblo", offset: [4, 0] })
@@ -213,13 +239,26 @@ function elegirPueblo(nombre) {
 }
 
 function elegirCoordenada(lat, lon) {
+  if (!estado.datos) return;
   const k = indicePara(lat, lon);
   if (k < 0) return;
   estado.punto = { indice: k, nombre: "Punto elegido en el mapa", lat, lon };
   actualizarPunto();
 }
 
+function mostrarEleccion(si) {
+  $("elegir").hidden = !si;
+  $("veredicto").hidden = si || !estado.punto;
+  $("detalle").hidden = si || !estado.punto;
+}
+
+function pintarGrillaPueblos() {
+  $("grilla-pueblos").innerHTML = PUEBLOS.map(([n]) => n).sort((a, b) => a.localeCompare(b, "es"))
+    .map((n) => `<li><button type="button" data-pueblo="${n}">${n}</button></li>`).join("");
+}
+
 function actualizarPunto() {
+  mostrarEleccion(false);
   const { lat, lon } = estado.punto;
   if (!marcador) marcador = L.marker([lat, lon], { icon: L.divIcon({ className: "", html: '<div class="marcador-elegido"></div>', iconSize: [26, 26], iconAnchor: [13, 13] }), keyboard: false }).addTo(mapa);
   else marcador.setLatLng([lat, lon]);
@@ -248,6 +287,11 @@ function serieNoche(n, p) {
   }));
 }
 
+function nocheFrase(n) {
+  if (estado.fecha) return `La noche del ${diaCorto(n.inicio)}`;
+  return { "Esta noche": "Esta noche", "Esta madrugada": "Esta madrugada", "Mañana": "Mañana en la noche" }[n.titulo] || `La noche del ${diaCorto(n.inicio)}`;
+}
+
 function pintarPanel() {
   const n = estado.noches[estado.noche];
   if (!n || !estado.punto) return;
@@ -257,14 +301,34 @@ function pintarPanel() {
   const hmin = serie.find((x) => x.k === est.kmin[p]);
   const [nivel, texto] = nivelDe(prob);
   const alt = estado.datos.grilla.dem[p];
+  const enLugar = estado.punto.nombre === "Punto elegido en el mapa" ? "en el punto que elegiste" : `en ${estado.punto.nombre}`;
+  const bajo = serie.filter((x) => pBajo(x.T, x.s, estado.umbral) >= 0.5);
 
+  // veredicto en palabras simples
+  const noche = nocheFrase(n);
+  const pasado = !!estado.fecha;
+  const frase = {
+    alto: pasado ? `${noche} el pronóstico daba <strong>helada</strong> ${enLugar}.` : `${noche} <strong>sí va a helar</strong> ${enLugar}.`,
+    medio: pasado ? `${noche} el pronóstico daba <strong>posible helada</strong> ${enLugar}.` : `${noche} <strong>puede helar</strong> ${enLugar}.`,
+    bajo: pasado ? `${noche} el pronóstico daba poca probabilidad de helada ${enLugar}.` : `${noche} es difícil que hiele ${enLugar}.`,
+    nada: pasado ? `${noche} el pronóstico no daba helada ${enLugar}.` : `${noche} no va a helar ${enLugar}.`,
+  }[nivel];
+  const desde = bajo.length && (nivel === "alto" || nivel === "medio") ? ` Desde ${horaHablada(bajo[0].hora).replace(/^a /, "")} hará mucho frío.` : "";
+  const frio = `Lo más frío llega ${horaHablada(hmin.hora)}: ${grados(tmin)}.${desde}`;
+  const accion = nivel === "alto" || nivel === "medio"
+    ? "Riega antes de las 5 de la tarde y cubre las plantas tiernas antes de que oscurezca."
+    : nivel === "bajo" ? "No hace falta proteger, salvo lo más delicado si tu chacra está en una hondonada."
+    : "No hace falta proteger tus cultivos.";
   $("lugar-nombre").textContent = estado.punto.nombre;
-  $("lugar-alt").textContent = `· celda de 3 km a ${alt.toLocaleString("es-PE")} m`;
-  const elNivel = $("nivel"); elNivel.dataset.nivel = nivel; elNivel.textContent = texto;
+  const elFrase = $("frase"); elFrase.dataset.nivel = nivel; elFrase.innerHTML = frase;
+  $("frase-frio").textContent = frio;
+  $("frase-accion").textContent = accion;
+  estado.textoVoz = `${elFrase.textContent} ${frio} ${accion}`;
+
+  // detalle
+  $("lugar-alt").textContent = `${texto}. Celda de 3 km a ${alt.toLocaleString("es-PE")} m de altitud.`;
   $("prob").textContent = Math.round(prob * 100);
   $("prob-texto").textContent = `de probabilidad de que el aire baje de ${fmtT(estado.umbral).replace(".0", "")} la noche del ${n.rango}`;
-
-  const bajo = serie.filter((x) => pBajo(x.T, x.s, estado.umbral) >= 0.5);
   const filas = [
     ["Mínima", `${fmtT(tmin)} ± ${fmt1(hmin.s)} hacia las ${hhmm(hmin.hora)}`],
     bajo.length ? ["Bajo el umbral", `de ${hhmm(bajo[0].hora)} a ${hhmm(new Date(bajo[bajo.length - 1].hora.getTime() + 3600e3))}`] : null,
@@ -352,6 +416,7 @@ function pintarAcciones(nivel, serie, hmin, tmin, prob, n) {
 }
 
 function pintarPueblos(n, est) {
+  if (!n) { $("pueblos").innerHTML = ""; return; }
   const filas = PUEBLOS.map(([nombre, lat, lon]) => {
     const k = indicePara(lat, lon);
     return { nombre, k, prob: est.prob[k], tmin: est.tmin[k], alt: estado.datos.grilla.dem[k] };
@@ -371,7 +436,7 @@ function pintarNoches() {
   nav.innerHTML = estado.noches.map((n, i) => `<button type="button" data-noche="${i}" aria-pressed="${i === estado.noche}"><strong>${n.titulo}</strong><span>${n.rango}</span></button>`).join("");
 }
 
-function redibujar() { pintarNoches(); pintarCapa(); pintarPanel(); }
+function redibujar() { pintarNoches(); pintarCapa(); pintarPueblos(estado.noches[estado.noche], estado.noches[estado.noche] && estadisticaNoche(estado.noches[estado.noche], estado.umbral)); pintarPanel(); }
 
 /* ----------------------------------------------------------------- carga */
 const espera = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -392,11 +457,47 @@ function mostrarFalla(mensaje) {
   $("falla-volver").hidden = !estado.fechaPedida;
 }
 
+/* Copia del ultimo pronostico en el navegador (IndexedDB), para abrir la app con mala conexion. */
+function abrirBase() {
+  return new Promise((ok, mal) => {
+    const r = indexedDB.open("qasa", 1);
+    r.onupgradeneeded = () => r.result.createObjectStore("pronosticos");
+    r.onsuccess = () => ok(r.result);
+    r.onerror = () => mal(r.error);
+  });
+}
+async function guardarLocal(clave, datos) {
+  try { (await abrirBase()).transaction("pronosticos", "readwrite").objectStore("pronosticos").put(datos, clave); }
+  catch { /* sin almacenamiento: la app sigue funcionando en linea */ }
+}
+async function leerLocal(clave) {
+  try {
+    const base = await abrirBase();
+    return await new Promise((ok) => {
+      const r = base.transaction("pronosticos").objectStore("pronosticos").get(clave);
+      r.onsuccess = () => ok(r.result || null);
+      r.onerror = () => ok(null);
+    });
+  } catch { return null; }
+}
+
+function avisoSinConexion(copia) {
+  const horas = Math.max(0, Math.round((Date.now() - Date.parse(copia.generado)) / 3600e3));
+  const cuando = horas < 1 ? "hace menos de una hora" : horas === 1 ? "hace 1 hora" : `hace ${horas} horas`;
+  $("sin-conexion").textContent = `Sin conexión. Estás viendo el pronóstico guardado ${cuando}.`;
+  $("sin-conexion").hidden = false;
+  $("carga").hidden = true;
+  $("falla").hidden = true;
+}
+
 async function cargar(fecha = "", reintentar = false) {
   estado.fechaPedida = fecha;
   const q = new URLSearchParams();
   if (fecha) q.set("fecha", fecha);
-  mostrarCarga("descargando", "");
+  const copia = fecha ? null : await leerLocal("actual");
+  if (copia) mostrarDatos(copia, "");           // se muestra al instante y se reemplaza cuando llega el nuevo
+  else mostrarCarga("descargando", "");
+  const fallar = (mensaje) => (copia ? avisoSinConexion(copia) : mostrarFalla(mensaje));
   try {
     let url = `/api/pronostico?${q}${reintentar ? "&reintentar=1" : ""}`;
     let r;
@@ -404,42 +505,42 @@ async function cargar(fecha = "", reintentar = false) {
       r = await fetch(url);
       if (r.status !== 202) break;
       const e = await r.json();
-      if (e.fase === "error") return mostrarFalla(e.mensaje);
-      mostrarCarga(e.fase, e.mensaje);
+      if (e.fase === "error") return fallar(e.mensaje);
+      if (!copia) mostrarCarga(e.fase, e.mensaje);
       await espera(1500);
       url = `/api/pronostico?${q}`;
     }
-    if (r.status === 400) return mostrarFalla((await r.json()).mensaje);
-    if (!r.ok) return mostrarFalla("El servidor de Qasa respondió con un error. Revisa la terminal donde lo iniciaste.");
-    mostrarCarga("listo", "");
-    estado.datos = await r.json();
+    if (r.status === 400) return fallar((await r.json()).mensaje);
+    if (!r.ok) return fallar("El servidor de Qasa respondió con un error. Revisa la terminal donde lo iniciaste.");
+    if (!copia) mostrarCarga("listo", "");
+    const datos = await r.json();
+    if (!fecha) guardarLocal("actual", datos);
+    mostrarDatos(datos, fecha);
   } catch (err) {
-    return mostrarFalla("No hay conexión con el servidor de Qasa. Revisa que siga corriendo (python app/app.py).");
+    fallar("No hay conexión con el servidor de Qasa. Revisa que siga corriendo (python app/app.py).");
   }
+}
+
+function mostrarDatos(datos, fecha) {
+  const mismaNoche = estado.datos && estado.fecha === fecha ? estado.noche : 0;
+  estado.datos = datos;
   estado.fecha = fecha;
   history.replaceState(null, "", fecha ? `?fecha=${fecha}` : location.pathname);   // enlace que se puede compartir
   estado.cacheNoche.clear();
-  estado.noches = construirNoches(estado.datos);
-  estado.noche = 0;
-  if (!estado.punto) elegirPuebloSinPintar(puebloInicial());
+  estado.noches = construirNoches(datos);
+  estado.noche = Math.min(mismaNoche, Math.max(0, estado.noches.length - 1));
+  if (!estado.punto) {
+    const guardado = localStorage.getItem("qasa-pueblo");
+    if (guardado && PUEBLOS.some((p) => p[0] === guardado)) elegirPuebloSinPintar(guardado);
+  }
   $("aviso-historico").hidden = !fecha;
-  $("fuente").textContent = `Fuente: ${estado.datos.fuente}. Datos generados el ${estado.datos.generado.replace("T", " a las ").replace("Z", " UTC")}.`;
+  $("sin-conexion").hidden = true;
+  $("fuente").textContent = `Fuente: ${datos.fuente}. Datos generados el ${datos.generado.replace("T", " a las ").replace("Z", " UTC")}.`;
   $("carga").hidden = true;
-  if (marcador) marcador.setLatLng([estado.punto.lat, estado.punto.lon]);
-  else actualizarPunto();
+  $("falla").hidden = true;
+  if (estado.punto) { if (marcador) marcador.setLatLng([estado.punto.lat, estado.punto.lon]); else actualizarPunto(); }
+  mostrarEleccion(!estado.punto);
   redibujar();
-}
-
-/* Primera visita: el pueblo con mas riesgo de la primera noche, para que la pantalla diga algo util de entrada.
-   Si el usuario ya eligio un pueblo antes, se respeta. */
-function puebloInicial() {
-  const guardado = localStorage.getItem("qasa-pueblo");
-  if (guardado && PUEBLOS.some((p) => p[0] === guardado)) return guardado;
-  const n = estado.noches[0];
-  if (!n) return "Huaraz";
-  const est = estadisticaNoche(n, estado.umbral);
-  const mas = PUEBLOS.reduce((a, p) => (est.prob[indicePara(p[1], p[2])] > est.prob[indicePara(a[1], a[2])] ? p : a), PUEBLOS[0]);
-  return est.prob[indicePara(mas[1], mas[2])] >= 0.05 ? mas[0] : "Huaraz";   // sin riesgo en ningun pueblo: la capital
 }
 
 function elegirPuebloSinPintar(nombre) {
@@ -455,7 +556,7 @@ function eventos() {
     estado.noche = +b.dataset.noche;
     redibujar();
   });
-  document.querySelectorAll('input[name="umbral"]').forEach((r) => r.addEventListener("change", () => { estado.umbral = +r.value; pintarCapa(); pintarPanel(); }));
+  document.querySelectorAll('input[name="umbral"]').forEach((r) => r.addEventListener("change", () => { estado.umbral = +r.value; redibujar(); }));
   document.querySelectorAll(".leyenda-modo button").forEach((b) => b.addEventListener("click", () => { estado.capa = b.dataset.capa; pintarCapa(); }));
   $("pueblos").addEventListener("click", (e) => {
     const b = e.target.closest("button[data-pueblo]");
@@ -464,6 +565,33 @@ function eventos() {
     mapa.panTo([estado.punto.lat, estado.punto.lon]);
     $("veredicto").scrollIntoView({ behavior: "smooth", block: "start" });
   });
+  $("grilla-pueblos").addEventListener("click", (e) => {
+    const b = e.target.closest("button[data-pueblo]");
+    if (!b) return;
+    elegirPueblo(b.dataset.pueblo);
+    mapa.panTo([estado.punto.lat, estado.punto.lon]);
+    $("veredicto").scrollIntoView({ behavior: "smooth", block: "start" });
+  });
+  $("cambiar-lugar").addEventListener("click", () => {
+    mostrarEleccion(true);
+    $("elegir").scrollIntoView({ behavior: "smooth", block: "start" });
+    $("grilla-pueblos").querySelector("button").focus({ preventScroll: true });
+  });
+  if ("speechSynthesis" in window) {
+    const btn = $("escuchar");
+    btn.hidden = false;
+    btn.addEventListener("click", () => {
+      if (speechSynthesis.speaking) { speechSynthesis.cancel(); btn.textContent = "Escuchar el aviso"; return; }
+      const u = new SpeechSynthesisUtterance(estado.textoVoz || "");
+      u.lang = "es-PE";
+      const voz = speechSynthesis.getVoices().find((v) => v.lang.startsWith("es"));
+      if (voz) u.voice = voz;
+      u.rate = 0.9;
+      u.onend = u.onerror = () => { btn.textContent = "Escuchar el aviso"; };
+      btn.textContent = "Detener";
+      speechSynthesis.speak(u);
+    });
+  }
   $("falla-reintentar").addEventListener("click", () => cargar(estado.fechaPedida || "", true));
   $("falla-volver").addEventListener("click", () => cargar(""));
   $("volver-actual").addEventListener("click", () => cargar(""));
@@ -484,5 +612,7 @@ function eventos() {
 }
 
 iniciarMapa();
+pintarGrillaPueblos();
 eventos();
+if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").catch(() => { /* sin modo sin conexion: la app sigue en linea */ });
 cargar(new URLSearchParams(location.search).get("fecha") || "");

@@ -22,6 +22,7 @@ import sys
 import threading
 import time
 import traceback
+from collections import OrderedDict
 from datetime import date, datetime, timedelta, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -44,6 +45,8 @@ WEB = AQUI / "web"
 HORAS_ADELANTE = 84          # cubre la noche en curso y las dos siguientes
 CACHE_MAX_H = 3.0            # el GFS se actualiza cada 6 h; Open-Meteo pide refrescar cada 1 a 6 h
 FECHA_MIN = date(2022, 1, 1)  # inicio razonable del archivo historico de pronosticos GFS en Open-Meteo
+MAX_FECHAS_GUARDADAS = 6      # noches pasadas que se conservan en memoria (la mas antigua sale primero)
+MAX_DESCARGAS_HORA = 8        # descargas historicas nuevas por hora: cada una cuesta ~221 llamadas de Open-Meteo
 
 
 def ahora_utc():
@@ -67,7 +70,8 @@ class Motor:
         self.lock_modelo = threading.Lock()
         self.lock = threading.Lock()
         self.estados = {}       # clave -> dict(fase, mensaje)
-        self.resultados = {}    # clave -> (bytes gzip, instante)
+        self.resultados = OrderedDict()    # clave -> (bytes gzip, instante); orden de uso para descartar
+        self.descargas = []     # instantes de las descargas historicas de la ultima hora
         self.hilos = {}
 
     # ---------------------------------------------------------------- estado
@@ -86,11 +90,26 @@ class Motor:
         with self.lock:
             res = self.resultados.get(clave)
             vencido = clave == "actual" and res is not None and time.time() - res[1] > CACHE_MAX_H * 3600
+            if res is not None:
+                self.resultados.move_to_end(clave)
             corriendo = clave in self.hilos and self.hilos[clave].is_alive()
             fallo = self.estados.get(clave, {}).get("fase") == "error"
             if fallo and res is None and not forzar:
                 return None                      # tras un error se espera a que el usuario pida reintentar
             if (res is None or vencido or forzar) and not corriendo:
+                if clave != "actual" and res is None:
+                    otra = any(k != "actual" and h.is_alive() for k, h in self.hilos.items())
+                    ahora = time.time()
+                    self.descargas = [t for t in self.descargas if ahora - t < 3600]
+                    nueva = not (CACHE / f"gfs_{clave}.npz").exists()
+                    if otra:
+                        self.estados[clave] = {"fase": "error", "mensaje": "Se está preparando otra noche pasada. Espera un minuto y vuelve a intentar."}
+                        return None
+                    if nueva and len(self.descargas) >= MAX_DESCARGAS_HORA:
+                        self.estados[clave] = {"fase": "error", "mensaje": "Se revisaron muchas noches pasadas en la última hora. Vuelve a intentar más tarde."}
+                        return None
+                    if nueva:
+                        self.descargas.append(ahora)
                 if res is None:
                     self.estados[clave] = {"fase": "descargando", "mensaje": ""}
                 h = threading.Thread(target=self._calcular, args=(clave,), daemon=True)
@@ -133,7 +152,12 @@ class Motor:
             cuerpo = gzip.compress(json.dumps(self._payload(clave, X, times, Y), separators=(",", ":")).encode(), 6)
             with self.lock:
                 self.resultados[clave] = (cuerpo, time.time())
+                self.resultados.move_to_end(clave)
                 self.estados[clave] = {"fase": "listo", "mensaje": ""}
+                pasadas = [k for k in self.resultados if k != "actual"]
+                for k in pasadas[:max(0, len(pasadas) - MAX_FECHAS_GUARDADAS)]:
+                    del self.resultados[k]
+                    self.estados.pop(k, None)
         except Exception as e:   # el error se muestra en la pagina con un boton para reintentar
             traceback.print_exc()
             with self.lock:
@@ -274,9 +298,12 @@ def main():
     ap.add_argument("--cpu", action="store_true", help="forzar CPU aunque haya GPU")
     a = ap.parse_args()
 
-    for ruta in (PESOS, STATIC, INCERT):
-        if not ruta.exists():
-            sys.exit(f"Falta {ruta.relative_to(RAIZ)}. Revisa la sección de instalación del README.")
+    pasos = {STATIC: "el paso 3 de app/README.md (se baja de Kaggle)",
+             PESOS: "el paso 4 de app/README.md (enlace de descarga de los pesos)",
+             INCERT: "que el repositorio esté completo (viene incluido)"}
+    faltan = [f"  - Falta {ruta.relative_to(RAIZ)}: revisa {paso}." for ruta, paso in pasos.items() if not ruta.exists()]
+    if faltan:
+        sys.exit("Qasa no puede iniciar:\n" + "\n".join(faltan))
 
     import torch
     device = "cuda" if torch.cuda.is_available() and not a.cpu else "cpu"
