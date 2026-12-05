@@ -46,7 +46,7 @@ body {
 
 /* Satelite llevado a noche: el relieve y los nevados se reconocen, pero sin competir con la escarcha. */
 .mapa .leaflet-tile-pane { filter: grayscale(1) brightness(0.5) sepia(0.55) hue-rotate(178deg) saturate(1.5) contrast(1.08); }
-.capa-helada { image-rendering: pixelated; }   /* celdas nitidas de 3 km: es la resolucion real del modelo y separa el dato de la foto */
+.capa-helada { image-rendering: auto; }   /* contornos suaves: el campo ya llega interpolado desde app.js */
 .leaflet-container { font-family: var(--sans); }
 .leaflet-control-attribution { background: rgba(7, 15, 30, 0.75) !important; color: var(--texto-2) !important; font-size: 11px; }
 .leaflet-control-attribution a { color: var(--escarcha) !important; }

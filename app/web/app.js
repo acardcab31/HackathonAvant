@@ -147,17 +147,41 @@ function colorT(t) {
   return [0, 1, 2].map((c) => Math.round(a[1][c] + (b[1][c] - a[1][c]) * u)).concat(200);
 }
 
+const FINO = 8;   // cada celda de 3 km se dibuja con 8 x 8 pixeles interpolados
+
+/* Interpolacion bilineal del campo (no de los colores): los contornos de la helada salen suaves
+   y sin halos oscuros en el borde de las zonas transparentes. */
+function campoFino(campo) {
+  const ancho = COLS * FINO, alto = FILAS * FINO, out = new Float32Array(ancho * alto);
+  for (let y = 0; y < alto; y++) {
+    const gi = Math.min(FILAS - 1, Math.max(0, FILAS - 1 - ((y + 0.5) / FINO - 0.5)));   // el lienzo empieza arriba (norte)
+    const i0 = Math.floor(gi), i1 = Math.min(FILAS - 1, i0 + 1), fi = gi - i0;
+    for (let x = 0; x < ancho; x++) {
+      const gj = Math.min(COLS - 1, Math.max(0, (x + 0.5) / FINO - 0.5));
+      const j0 = Math.floor(gj), j1 = Math.min(COLS - 1, j0 + 1), fj = gj - j0;
+      const a = campo[i0 * COLS + j0] * (1 - fj) + campo[i0 * COLS + j1] * fj;
+      const b = campo[i1 * COLS + j0] * (1 - fj) + campo[i1 * COLS + j1] * fj;
+      out[y * ancho + x] = a * (1 - fi) + b * fi;
+    }
+  }
+  return out;
+}
+
 function pintarCapa() {
   const n = estado.noches[estado.noche];
   if (!n) return;
   const est = estadisticaNoche(n, estado.umbral);
+  const prob = estado.capa === "prob";
+  const fino = campoFino(prob ? est.prob : est.tmin);
   const lienzo = document.createElement("canvas");
-  lienzo.width = COLS; lienzo.height = FILAS;
-  const ctx = lienzo.getContext("2d"), img = ctx.createImageData(COLS, FILAS);
-  for (let i = 0; i < FILAS; i++) for (let j = 0; j < COLS; j++) {
-    const p = i * COLS + j, y = FILAS - 1 - i;                     // fila 0 = sur; el lienzo empieza arriba
-    const c = estado.capa === "prob" ? colorProb(est.prob[p]) : colorT(est.tmin[p]);
-    img.data.set(c, (y * COLS + j) * 4);
+  lienzo.width = COLS * FINO; lienzo.height = FILAS * FINO;
+  const ctx = lienzo.getContext("2d"), img = ctx.createImageData(lienzo.width, lienzo.height);
+  const ancho = lienzo.width, alto = lienzo.height, borde = FINO * 1.5;   // el limite del area del modelo se desvanece
+  for (let k = 0; k < fino.length; k++) {
+    const x = k % ancho, y = (k - x) / ancho;
+    const c = prob ? colorProb(fino[k]) : colorT(fino[k]);
+    c[3] = Math.round(c[3] * Math.min(1, Math.min(x, ancho - 1 - x, y, alto - 1 - y) / borde));
+    img.data.set(c, k * 4);
   }
   ctx.putImageData(img, 0, 0);
   const url = lienzo.toDataURL();
