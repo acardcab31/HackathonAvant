@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Qasa · Heladas a 3 km en la Cordillera Blanca</title>
+  <meta name="description" content="Probabilidad de helada por noche, a 3 km de resolución, para agricultores de la Cordillera Blanca (Áncash).">
+  <link rel="icon" href="data:,">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&family=Fraunces:ital,opsz,wght@0,9..144,500;0,9..144,700;1,9..144,500&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="">
+  <link rel="stylesheet" href="app.css">
+</head>
+<body>
+  <a class="saltar" href="#panel">Ir al pronóstico</a>
+
+  <main class="escena">
+    <div id="mapa" class="mapa" role="region" aria-label="Mapa de la Cordillera Blanca. Toca un punto para ver su pronóstico."></div>
+
+    <div class="leyenda" id="leyenda" aria-label="Leyenda del mapa">
+      <div class="leyenda-modo" role="group" aria-label="Qué muestra el mapa">
+        <button type="button" data-capa="prob" aria-pressed="true">Probabilidad de helada</button>
+        <button type="button" data-capa="tmin" aria-pressed="false">Temperatura mínima</button>
+      </div>
+      <div class="leyenda-barra" id="leyenda-barra"></div>
+      <div class="leyenda-marcas" id="leyenda-marcas"></div>
+    </div>
+
+    <div class="carga" id="carga" role="status" aria-live="polite">
+      <div class="carga-tarjeta">
+        <p class="carga-titulo">Preparando el pronóstico</p>
+        <ol class="carga-pasos" id="carga-pasos">
+          <li data-fase="descargando">Descargar el pronóstico global GFS</li>
+          <li data-fase="modelo">Bajarlo a 3 km con el modelo</li>
+          <li data-fase="listo">Calcular el riesgo de cada noche</li>
+        </ol>
+        <p class="carga-detalle" id="carga-detalle">La primera vez tarda alrededor de un minuto.</p>
+      </div>
+    </div>
+
+    <div class="falla" id="falla" role="alert" hidden>
+      <div class="carga-tarjeta">
+        <p class="carga-titulo">No pudimos preparar el pronóstico</p>
+        <p id="falla-mensaje"></p>
+        <div class="falla-acciones">
+          <button type="button" class="btn-calor" id="falla-reintentar">Volver a intentar</button>
+          <button type="button" class="btn-sobrio" id="falla-volver" hidden>Volver al pronóstico actual</button>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <aside class="panel" id="panel" tabindex="-1" aria-label="Pronóstico de helada">
+    <header class="marca">
+      <h1>Qasa</h1>
+      <p>Heladas a 3 km en la Cordillera Blanca</p>
+    </header>
+
+    <p class="aviso-historico" id="aviso-historico" hidden>
+      Estás revisando una noche pasada.
+      <button type="button" class="enlace" id="volver-actual">Volver al pronóstico actual</button>
+    </p>
+
+    <nav class="noches" id="noches" aria-label="Elige la noche"></nav>
+
+    <section class="veredicto" id="veredicto" aria-live="polite">
+      <p class="lugar"><span id="lugar-nombre">Elige un lugar</span> <span class="lugar-alt" id="lugar-alt"></span></p>
+      <p class="nivel" id="nivel" data-nivel="nada"></p>
+      <div class="cifras">
+        <p class="cifra-principal"><span class="num" id="prob">--</span><span class="unidad">%</span></p>
+        <p class="cifra-texto" id="prob-texto">de probabilidad de que el aire baje de 0 °C</p>
+      </div>
+      <dl class="datos" id="datos"></dl>
+      <p class="comparacion" id="comparacion"></p>
+    </section>
+
+    <section class="bloque umbral" aria-labelledby="umbral-titulo">
+      <h2 id="umbral-titulo">¿Qué cuenta como helada para ti?</h2>
+      <div class="segmentos" role="radiogroup" aria-labelledby="umbral-titulo">
+        <label><input type="radio" name="umbral" value="2"><span>Escarcha en plantas<small>aire bajo 2 °C</small></span></label>
+        <label><input type="radio" name="umbral" value="0" checked><span>Helada<small>aire bajo 0 °C</small></span></label>
+        <label><input type="radio" name="umbral" value="-2"><span>Helada fuerte<small>aire bajo −2 °C</small></span></label>
+      </div>
+      <p class="nota">En noches despejadas y sin viento, las hojas y el suelo se enfrían más que el aire a 2 m, que es lo que mide el pronóstico. Si tu cultivo es delicado, elige escarcha en plantas.</p>
+    </section>
+
+    <section class="bloque curva" aria-labelledby="curva-titulo">
+      <h2 id="curva-titulo">La noche hora por hora</h2>
+      <figure>
+        <svg id="grafico" viewBox="0 0 360 170" role="img" aria-labelledby="grafico-desc"></svg>
+        <figcaption id="grafico-desc" class="nota"></figcaption>
+      </figure>
+    </section>
+
+    <section class="bloque acciones" aria-labelledby="acciones-titulo">
+      <h2 id="acciones-titulo">Qué hacer</h2>
+      <ol id="acciones"></ol>
+      <div class="compartir">
+        <a class="btn-calor" id="whatsapp" href="#" target="_blank" rel="noopener">Enviar aviso por WhatsApp</a>
+        <button type="button" class="btn-sobrio" id="copiar">Copiar aviso</button>
+        <span class="copiado" id="copiado" role="status" aria-live="polite"></span>
+      </div>
+    </section>
+
+    <section class="bloque pueblos" aria-labelledby="pueblos-titulo">
+      <h2 id="pueblos-titulo">Pueblos, de más a menos riesgo</h2>
+      <ol id="pueblos"></ol>
+    </section>
+
+    <details class="bloque acerca">
+      <summary>Cómo se calcula y qué tan confiable es</summary>
+      <div class="acerca-texto">
+        <p>Cada pocas horas, Qasa descarga el pronóstico global GFS (celdas de unos 27 km) y lo baja a celdas de 3 km con el modelo del equipo AVANT. Es el mismo modelo con el que competimos en la Hackathon IA PUCP 2026: aprendió a reproducir la simulación regional WRF a partir del GFS y del relieve.</p>
+        <p>La probabilidad de helada combina la temperatura que predice el modelo con su error típico para esa hora y ese lugar, medido al validar con datos que no vio al entrenar. El error típico de la temperatura va de unos 0.2 °C a las 7 p. m. a cerca de 1 °C al amanecer, justo cuando suele helar.</p>
+        <p>El modelo aprendió con datos de febrero a junio de 2024, la época de más heladas. En los meses de lluvia, de diciembre a marzo, su precisión no está medida.</p>
+        <p>El riego antes de la helada y la cobertura de plantas siguen las recomendaciones de FAO (2005), <cite>Frost protection: fundamentals, practice and economics</cite>.</p>
+        <p class="nota" id="fuente"></p>
+      </div>
+      <form class="pasado" id="form-pasado">
+        <label for="fecha-pasada">Revisar una noche pasada</label>
+        <div class="pasado-fila">
+          <input type="date" id="fecha-pasada" required>
+          <button type="submit" class="btn-sobrio">Ver esa noche</button>
+        </div>
+        <p class="nota" id="pasado-error" role="alert"></p>
+      </form>
+    </details>
+  </aside>
+
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
+  <script src="app.js"></script>
+</body>
+</html>

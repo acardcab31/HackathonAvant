@@ -7,6 +7,9 @@ data/*
 # Caché del GFS y salidas del producto
 gfs_cache.npz
 salidas/
+app/cache/
+# Mapa de error típico por hora y píxel: lo usa el producto
+!app/incertidumbre_r5.npz
 
 # Python
 __pycache__/
@@ -17,4 +20,29 @@ venv/
 
 # Claves y entorno
 .env
+.env.*
 kaggle.json
+
+# Documentación y notas locales de mentoría (incluye cursos y videos, ~4.7 GB)
+docs/
+
+# Archivos comprimidos (p. ej. hackathon-ia-pucp-2026.zip)
+*.zip
+
+# Checkpoints de entrenamiento (incluyen estado del optimizador)
+models/checkpoints/
+models/checkpoints_*/
+*.pth
+*.ckpt
+*.tmp
+
+# Pesos intermedios de experimentos. El entregable va en models/modelo.pt;
+# si el modelo final es un ensamble, agregar excepciones explícitas, p. ej.:
+# !models/R5_final_s1_best.pt
+models/*_best.pt
+
+# Otros
+*.pkpass
+
+# Area de experimentacion autonoma (scripts, logs, predicciones, submissions candidatas)
+experimentos/

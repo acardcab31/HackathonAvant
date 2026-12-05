@@ -1,0 +1,464 @@
+"use strict";
+/* Qasa: interfaz. Recibe del servidor la prediccion horaria del modelo a 3 km y calcula en el navegador
+   el riesgo de cada noche para el umbral que elige el usuario. */
+
+const HORA_LIMA = -5;                 // Peru no cambia de hora
+const FILAS = 70, COLS = 35, N = FILAS * COLS;
+
+// Pueblos de referencia (coordenadas aproximadas del centro urbano). La altitud que se muestra es la media
+// de la celda de 3 km del modelo, no la del pueblo.
+const PUEBLOS = [
+  ["Huaraz", -9.527, -77.528], ["Carhuaz", -9.282, -77.646], ["Yungay", -9.139, -77.744],
+  ["Caraz", -9.048, -77.810], ["Marcará", -9.322, -77.603],
+  ["Recuay", -9.721, -77.456], ["Cátac", -9.801, -77.429], ["Aija", -9.781, -77.610],
+  ["Chavín de Huántar", -9.587, -77.177], ["Huari", -9.347, -77.171], ["Chacas", -9.162, -77.367],
+  ["Piscobamba", -8.862, -77.358], ["Pomabamba", -8.820, -77.461], ["Sihuas", -8.555, -77.631],
+  ["Chiquián", -10.152, -77.157],
+];
+
+const estado = {
+  datos: null, fecha: "", noches: [], noche: 0, umbral: 0, capa: "prob",
+  punto: null,            // {indice, nombre, lat, lon}
+  cacheNoche: new Map(),
+};
+
+const $ = (id) => document.getElementById(id);
+const fmt1 = (x) => (Math.round(x * 10) / 10).toFixed(1).replace("-", "−");
+const fmtT = (x) => `${fmt1(x)}\u00a0°C`;   // espacio fijo: el numero y su unidad no se separan
+
+/* ----------------------------------------------------------------- tiempo */
+function utcMs(t) { return Date.UTC(+t.slice(0, 4), +t.slice(4, 6) - 1, +t.slice(6, 8), +t.slice(8, 10)); }
+function local(ms) { return new Date(ms + HORA_LIMA * 3600e3); }      // usar getUTC* sobre el resultado
+const DIAS = ["dom", "lun", "mar", "mié", "jue", "vie", "sáb"];
+const MESES = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "set", "oct", "nov", "dic"];
+const hhmm = (d) => `${String(d.getUTCHours()).padStart(2, "0")}:00`;
+const diaCorto = (d) => `${DIAS[d.getUTCDay()]} ${d.getUTCDate()}`;
+const diaLargo = (d) => `${DIAS[d.getUTCDay()]} ${d.getUTCDate()} ${MESES[d.getUTCMonth()]}`;
+
+/* ----------------------------------------------------------------- probabilidad */
+function erf(x) {   // Abramowitz y Stegun 7.1.26, error < 1.5e-7
+  const s = Math.sign(x); x = Math.abs(x);
+  const t = 1 / (1 + 0.3275911 * x);
+  const y = 1 - (((((1.061405429 * t - 1.453152027) * t) + 1.421413741) * t - 0.284496736) * t + 0.254829592) * t * Math.exp(-x * x);
+  return s * y;
+}
+const pBajo = (T, sigma, umbral) => 0.5 * (1 + erf((umbral - T) / (Math.max(sigma, 0.05) * Math.SQRT2)));
+
+/* ----------------------------------------------------------------- noches */
+function construirNoches(d) {
+  const grupos = new Map();
+  d.horas.forEach((t, k) => {
+    const ms = utcMs(t), l = local(ms), h = l.getUTCHours();
+    let inicio;
+    if (h >= 18) inicio = Date.UTC(l.getUTCFullYear(), l.getUTCMonth(), l.getUTCDate());
+    else if (h <= 8) inicio = Date.UTC(l.getUTCFullYear(), l.getUTCMonth(), l.getUTCDate() - 1);
+    else return;
+    if (!grupos.has(inicio)) grupos.set(inicio, []);
+    grupos.get(inicio).push(k);
+  });
+  const ahora = Date.now();
+  const noches = [];
+  for (const [inicio, idx] of [...grupos.entries()].sort((a, b) => a[0] - b[0])) {
+    if (idx.length < 10) continue;                                   // noche incompleta al borde del pronostico
+    const fin = utcMs(d.horas[idx[idx.length - 1]]);
+    if (!estado.fecha && fin < ahora) continue;                      // ya amanecio
+    noches.push({ inicio: new Date(inicio), idx });
+  }
+  const l = local(ahora), hoy = Date.UTC(l.getUTCFullYear(), l.getUTCMonth(), l.getUTCDate());
+  const nombres = { "-1": "Esta madrugada", "0": "Esta noche", "1": "Mañana" };
+  noches.forEach((n) => {
+    const sig = new Date(n.inicio.getTime() + 86400e3);
+    const dias = Math.round((n.inicio.getTime() - hoy) / 86400e3);
+    const dia = diaCorto(n.inicio);
+    n.titulo = estado.fecha ? `Noche del ${dia}` : (nombres[dias] || dia[0].toUpperCase() + dia.slice(1));
+    n.rango = `${diaCorto(n.inicio)} al ${diaCorto(sig)}`;
+    n.nombreLargo = `${diaLargo(n.inicio)} al ${diaLargo(sig)}`;
+  });
+  if (estado.fecha) return noches.filter((n) => n.inicio.toISOString().slice(0, 10) === estado.fecha).slice(0, 1);
+  return noches.slice(0, 3);
+}
+
+/* Minima, hora de la minima y probabilidad de helada de la noche, para cada pixel.
+   La probabilidad de la noche es el maximo de las probabilidades horarias: las horas vecinas estan muy
+   correlacionadas, asi que no se multiplican como si fueran independientes. */
+function estadisticaNoche(n, umbral) {
+  const clave = `${n.inicio.getTime()}|${umbral}`;
+  if (estado.cacheNoche.has(clave)) return estado.cacheNoche.get(clave);
+  const d = estado.datos;
+  const tmin = new Float32Array(N).fill(Infinity), kmin = new Int16Array(N), prob = new Float32Array(N);
+  for (const k of n.idx) {
+    const T = d.T10[k], S = d.sigmaT100[k];
+    for (let p = 0; p < N; p++) {
+      const t = T[p] / 10;
+      if (t < tmin[p]) { tmin[p] = t; kmin[p] = k; }
+      const q = pBajo(t, S[p] / 100, umbral);
+      if (q > prob[p]) prob[p] = q;
+    }
+  }
+  const r = { tmin, kmin, prob };
+  estado.cacheNoche.set(clave, r);
+  return r;
+}
+
+/* ----------------------------------------------------------------- mapa */
+let mapa, capaHelada, marcador;
+
+function limites(d) {
+  const g = d.grilla, dla = (g.lats[1] - g.lats[0]) / 2, dlo = (g.lons[1] - g.lons[0]) / 2;
+  return L.latLngBounds([g.lats[0] - dla, g.lons[0] - dlo], [g.lats[FILAS - 1] + dla, g.lons[COLS - 1] + dlo]);
+}
+
+function iniciarMapa() {
+  mapa = L.map("mapa", { zoomControl: true, attributionControl: true, minZoom: 8, maxZoom: 13, zoomSnap: 0.5 });
+  L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}", {
+    attribution: "Imágenes satelitales: Esri, Maxar, Earthstar Geographics · Pronóstico: GFS (NOAA) vía Open-Meteo",
+    maxZoom: 13,
+  }).addTo(mapa);
+  mapa.fitBounds([[-10.28, -78.05], [-8.39, -77.09]]);
+  mapa.on("click", (e) => elegirCoordenada(e.latlng.lat, e.latlng.lng));
+  for (const [nombre, lat, lon] of PUEBLOS) {
+    L.circleMarker([lat, lon], { radius: 4, color: "#070f1e", weight: 1.5, fillColor: "#eaf0f8", fillOpacity: 1, keyboard: false })
+      .bindTooltip(nombre, { permanent: true, direction: "right", className: "etiqueta-pueblo", offset: [4, 0] })
+      .on("click", (e) => { L.DomEvent.stopPropagation(e); elegirPueblo(nombre); })
+      .addTo(mapa);
+  }
+}
+
+function indicePara(lat, lon) {
+  const g = estado.datos.grilla;
+  const i = Math.round((lat - g.lats[0]) / (g.lats[1] - g.lats[0]));
+  const j = Math.round((lon - g.lons[0]) / (g.lons[1] - g.lons[0]));
+  if (i < 0 || i >= FILAS || j < 0 || j >= COLS) return -1;
+  return i * COLS + j;
+}
+
+function colorProb(p) {           // escarcha: transparente bajo 5 %, celeste a blanco opaco hacia 90 %
+  if (p < 0.05) return [0, 0, 0, 0];
+  const u = Math.min(1, (p - 0.05) / 0.85);
+  return [Math.round(70 + 150 * u), Math.round(190 + 55 * u), 255, Math.round(255 * (0.35 + 0.55 * u))];
+}
+const PARADAS_T = [[-8, [255, 255, 255]], [-2, [191, 228, 255]], [2, [92, 160, 220]], [8, [44, 72, 120]], [14, [150, 110, 70]], [20, [240, 165, 58]]];
+function colorT(t) {
+  let a = PARADAS_T[0], b = PARADAS_T[PARADAS_T.length - 1];
+  if (t <= a[0]) return [...a[1], 210];
+  if (t >= b[0]) return [...b[1], 210];
+  for (let s = 0; s < PARADAS_T.length - 1; s++) if (t >= PARADAS_T[s][0] && t <= PARADAS_T[s + 1][0]) { a = PARADAS_T[s]; b = PARADAS_T[s + 1]; break; }
+  const u = (t - a[0]) / (b[0] - a[0]);
+  return [0, 1, 2].map((c) => Math.round(a[1][c] + (b[1][c] - a[1][c]) * u)).concat(200);
+}
+
+function pintarCapa() {
+  const n = estado.noches[estado.noche];
+  if (!n) return;
+  const est = estadisticaNoche(n, estado.umbral);
+  const lienzo = document.createElement("canvas");
+  lienzo.width = COLS; lienzo.height = FILAS;
+  const ctx = lienzo.getContext("2d"), img = ctx.createImageData(COLS, FILAS);
+  for (let i = 0; i < FILAS; i++) for (let j = 0; j < COLS; j++) {
+    const p = i * COLS + j, y = FILAS - 1 - i;                     // fila 0 = sur; el lienzo empieza arriba
+    const c = estado.capa === "prob" ? colorProb(est.prob[p]) : colorT(est.tmin[p]);
+    img.data.set(c, (y * COLS + j) * 4);
+  }
+  ctx.putImageData(img, 0, 0);
+  const url = lienzo.toDataURL();
+  if (!capaHelada) capaHelada = L.imageOverlay(url, limites(estado.datos), { className: "capa-helada", interactive: false }).addTo(mapa);
+  else capaHelada.setUrl(url);
+  pintarLeyenda();
+}
+
+function pintarLeyenda() {
+  document.querySelectorAll(".leyenda-modo button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.capa === estado.capa)));
+  if (estado.capa === "prob") {
+    const pasos = [0.05, 0.3, 0.6, 0.95].map((p) => `rgba(${colorProb(p).slice(0, 3).join(",")},${colorProb(p)[3] / 255})`);
+    $("leyenda-barra").style.background = `linear-gradient(90deg, ${pasos.join(",")})`;
+    $("leyenda-marcas").innerHTML = "<span>5 %</span><span>50 %</span><span>95 %</span>";
+  } else {
+    const t0 = PARADAS_T[0][0], t1 = PARADAS_T[PARADAS_T.length - 1][0];   // paradas ubicadas segun su valor
+    const pasos = PARADAS_T.map(([t, c]) => `rgb(${c.join(",")}) ${((t - t0) / (t1 - t0) * 100).toFixed(1)}%`);
+    $("leyenda-barra").style.background = `linear-gradient(90deg, ${pasos.join(",")})`;
+    $("leyenda-marcas").innerHTML = [t0, (t0 + t1) / 2, t1].map((t) => `<span>${fmt1(t).replace(".0", "")} °C</span>`).join("");
+  }
+}
+
+/* ----------------------------------------------------------------- seleccion */
+function elegirPueblo(nombre) {
+  const [, lat, lon] = PUEBLOS.find((p) => p[0] === nombre);
+  estado.punto = { indice: indicePara(lat, lon), nombre, lat, lon };
+  try { localStorage.setItem("qasa-pueblo", nombre); } catch { /* navegador sin almacenamiento: no pasa nada */ }
+  actualizarPunto();
+}
+
+function elegirCoordenada(lat, lon) {
+  const k = indicePara(lat, lon);
+  if (k < 0) return;
+  estado.punto = { indice: k, nombre: "Punto elegido en el mapa", lat, lon };
+  actualizarPunto();
+}
+
+function actualizarPunto() {
+  const { lat, lon } = estado.punto;
+  if (!marcador) marcador = L.marker([lat, lon], { icon: L.divIcon({ className: "", html: '<div class="marcador-elegido"></div>', iconSize: [26, 26], iconAnchor: [13, 13] }), keyboard: false }).addTo(mapa);
+  else marcador.setLatLng([lat, lon]);
+  pintarPanel();
+}
+
+/* ----------------------------------------------------------------- panel */
+function nivelDe(p) {
+  if (p >= 0.5) return ["alto", "Helada probable"];
+  if (p >= 0.2) return ["medio", "Puede helar"];
+  if (p >= 0.05) return ["bajo", "Helada poco probable"];
+  return ["nada", "No se espera helada"];
+}
+
+function serieNoche(n, p) {
+  const d = estado.datos, g = d.grilla;
+  const i = Math.floor(p / COLS), j = p % COLS;
+  // celda GFS mas cercana (fila 0 = norte en la grilla global)
+  let gi = 0, gj = 0;
+  g.gfs_lats.forEach((v, r) => { if (Math.abs(v - g.lats[i]) < Math.abs(g.gfs_lats[gi] - g.lats[i])) gi = r; });
+  g.gfs_lons.forEach((v, c) => { if (Math.abs(v - g.lons[j]) < Math.abs(g.gfs_lons[gj] - g.lons[j])) gj = c; });
+  return n.idx.map((k) => ({
+    k, hora: local(utcMs(d.horas[k])),
+    T: d.T10[k][p] / 10, s: d.sigmaT100[k][p] / 100, RH: d.RH[k][p], W: d.W10[k][p] / 10,
+    gfs: d.gfsT10[k][gi * g.gfs_lons.length + gj] / 10,
+  }));
+}
+
+function pintarPanel() {
+  const n = estado.noches[estado.noche];
+  if (!n || !estado.punto) return;
+  const p = estado.punto.indice, est = estadisticaNoche(n, estado.umbral);
+  const serie = serieNoche(n, p);
+  const prob = est.prob[p], tmin = est.tmin[p];
+  const hmin = serie.find((x) => x.k === est.kmin[p]);
+  const [nivel, texto] = nivelDe(prob);
+  const alt = estado.datos.grilla.dem[p];
+
+  $("lugar-nombre").textContent = estado.punto.nombre;
+  $("lugar-alt").textContent = `· celda de 3 km a ${alt.toLocaleString("es-PE")} m`;
+  const elNivel = $("nivel"); elNivel.dataset.nivel = nivel; elNivel.textContent = texto;
+  $("prob").textContent = Math.round(prob * 100);
+  $("prob-texto").textContent = `de probabilidad de que el aire baje de ${fmtT(estado.umbral).replace(".0", "")} la noche del ${n.rango}`;
+
+  const bajo = serie.filter((x) => pBajo(x.T, x.s, estado.umbral) >= 0.5);
+  const filas = [
+    ["Mínima", `${fmtT(tmin)} ± ${fmt1(hmin.s)} hacia las ${hhmm(hmin.hora)}`],
+    bajo.length ? ["Bajo el umbral", `de ${hhmm(bajo[0].hora)} a ${hhmm(new Date(bajo[bajo.length - 1].hora.getTime() + 3600e3))}`] : null,
+    ["Viento", `${fmt1(hmin.W)} m/s a esa hora`],
+    ["Humedad", `${hmin.RH} % a esa hora`],
+  ].filter(Boolean);
+  $("datos").innerHTML = filas.map(([a, b]) => `<dt>${a}</dt><dd>${b}</dd>`).join("");
+
+  const gmin = Math.min(...serie.map((x) => x.gfs));
+  const dif = gmin - tmin;
+  $("comparacion").textContent = Math.abs(dif) >= 1
+    ? `El pronóstico global, con celdas de 27 km, da ${fmtT(gmin)} de mínima para esta zona. A 3 km, el modelo ve ${fmtT(tmin)} en esta celda: ${fmt1(Math.abs(dif))} °C ${dif > 0 ? "más frío" : "más templado"}.`
+    : `El pronóstico global, con celdas de 27 km, da ${fmtT(gmin)} de mínima para esta zona, parecido a lo que ve el modelo a 3 km.`;
+
+  pintarGrafico(serie, n);
+  pintarAcciones(nivel, serie, hmin, tmin, prob, n);
+  pintarPueblos(n, est);
+}
+
+function pintarGrafico(serie, n) {
+  const W = 360, H = 170, m = { l: 34, r: 10, t: 14, b: 24 };
+  const xs = (i) => m.l + (i / Math.max(1, serie.length - 1)) * (W - m.l - m.r);
+  const vals = serie.flatMap((x) => [x.T - x.s, x.T + x.s, x.gfs]).concat(estado.umbral);
+  const lo = Math.floor(Math.min(...vals) - 1), hi = Math.ceil(Math.max(...vals) + 1);
+  const ys = (t) => m.t + (hi - t) / (hi - lo) * (H - m.t - m.b);
+  const ruta = (f) => serie.map((x, i) => `${i ? "L" : "M"}${xs(i).toFixed(1)},${ys(f(x)).toFixed(1)}`).join("");
+  const banda = ruta((x) => x.T + x.s) + serie.slice().reverse().map((x, i) => `L${xs(serie.length - 1 - i).toFixed(1)},${ys(x.T - x.s).toFixed(1)}`).join("") + "Z";
+  const iMin = serie.reduce((a, x, i) => (x.T < serie[a].T ? i : a), 0);
+  const yU = ys(estado.umbral);
+  let s = `<rect class="zona-helada" x="${m.l}" y="${yU}" width="${W - m.l - m.r}" height="${Math.max(0, H - m.b - yU)}"/>`;
+  const paso = hi - lo > 12 ? 4 : 2;
+  for (let t = Math.ceil(lo / paso) * paso; t <= hi; t += paso) s += `<line class="eje" x1="${m.l}" x2="${W - m.r}" y1="${ys(t)}" y2="${ys(t)}" opacity="0.5"/><text x="${m.l - 6}" y="${ys(t) + 4}" text-anchor="end">${t}°</text>`;
+  serie.forEach((x, i) => { if (x.hora.getUTCHours() % 2 === 0) s += `<text x="${xs(i)}" y="${H - 6}" text-anchor="middle">${String(x.hora.getUTCHours()).padStart(2, "0")}h</text>`; });
+  s += `<path class="banda" d="${banda}"/><path class="linea-gfs" d="${ruta((x) => x.gfs)}"/><path class="linea-t" d="${ruta((x) => x.T)}"/>`;
+  s += `<line class="linea-umbral" x1="${m.l}" x2="${W - m.r}" y1="${yU}" y2="${yU}"/><text class="texto-umbral" x="${m.l + 4}" y="${yU + 13}">umbral ${fmt1(estado.umbral).replace(".0", "")}°</text>`;
+  const xm = xs(iMin), ym = ys(serie[iMin].T);
+  s += `<circle class="punto-min" cx="${xm}" cy="${ym}" r="4"/><text class="texto-min" x="${xm}" y="${ym + 17}" text-anchor="middle">${fmt1(serie[iMin].T)}°</text>`;
+  $("grafico").innerHTML = s;
+  $("grafico-desc").textContent = `Línea blanca: temperatura del aire a 3 km con su margen de error (franja). Línea punteada gris: pronóstico global de 27 km. Hora de Lima, noche del ${n.nombreLargo}.`;
+}
+
+function pintarAcciones(nivel, serie, hmin, tmin, prob, n) {
+  const horaMin = hhmm(hmin.hora);
+  const calma = hmin.W < 2;
+  const items = [];
+  if (nivel === "alto" || nivel === "medio") {
+    items.push(`<strong>Riega por la tarde, antes de las 17:00.</strong> El suelo húmedo guarda más calor del día y lo suelta durante la noche.`);
+    items.push(`<strong>Cubre almácigos y plantas tiernas antes de que oscurezca</strong> con manta, plástico o paja. Retira la cobertura cuando salga el sol.`);
+    items.push(`<strong>Lo más frío llega hacia las ${horaMin}.</strong> ${calma ? "Habrá poco viento: el aire frío baja y se junta en hondonadas y partes bajas de la chacra." : "El viento mezcla el aire, así que el frío será más parejo en la ladera."}`);
+    if (nivel === "alto") items.push(`<strong>Guarda bajo techo a las crías de ovejas y alpacas</strong> y revisa que tengan cama seca.`);
+    items.push(`<strong>Avisa a tus vecinos</strong> con el botón de abajo.`);
+  } else if (nivel === "bajo") {
+    items.push(`<strong>No se espera helada en esta celda,</strong> pero el margen de error del modelo deja abierta la posibilidad.`);
+    items.push(`<strong>Si tu chacra está en una hondonada o más arriba que ${estado.datos.grilla.dem[estado.punto.indice].toLocaleString("es-PE")} m,</strong> cubre lo más delicado: ahí el aire se enfría más.`);
+  } else {
+    items.push(`<strong>Noche sin helada para esta celda.</strong> No hace falta proteger los cultivos.`);
+    items.push(`<strong>Revisa las otras noches</strong> o los pueblos más altos en la lista de abajo.`);
+  }
+  $("acciones").innerHTML = items.map((t) => `<li>${t}</li>`).join("");
+
+  const umbral = fmt1(estado.umbral).replace(".0", "");
+  const lineas = [
+    `Aviso de helada · ${estado.punto.nombre}`,
+    `Noche del ${n.nombreLargo}`,
+    `${nivelDe(prob)[1]}: ${Math.round(prob * 100)} % de probabilidad de que el aire baje de ${umbral} °C.`,
+    `Mínima esperada: ${fmtT(tmin)} hacia las ${horaMin}.`,
+  ];
+  if (nivel === "alto" || nivel === "medio") lineas.push("Riega por la tarde y cubre las plantas tiernas antes de que oscurezca.");
+  lineas.push("Pronóstico a 3 km de Qasa (equipo AVANT).");
+  const texto = lineas.join("\n");
+  $("whatsapp").href = `https://wa.me/?text=${encodeURIComponent(texto)}`;
+  $("copiar").onclick = async () => {
+    let ok = false;
+    try { await navigator.clipboard.writeText(texto); ok = true; }
+    catch {   // fuera de localhost (http en la red local) el portapapeles moderno no esta disponible
+      const area = Object.assign(document.createElement("textarea"), { value: texto });
+      area.style.position = "fixed"; area.style.opacity = "0";
+      document.body.append(area); area.select();
+      try { ok = document.execCommand("copy"); } catch { ok = false; }
+      area.remove();
+    }
+    $("copiado").textContent = ok ? "Aviso copiado" : "No se pudo copiar. Usa el botón de WhatsApp.";
+    setTimeout(() => { $("copiado").textContent = ""; }, 3000);
+  };
+}
+
+function pintarPueblos(n, est) {
+  const filas = PUEBLOS.map(([nombre, lat, lon]) => {
+    const k = indicePara(lat, lon);
+    return { nombre, k, prob: est.prob[k], tmin: est.tmin[k], alt: estado.datos.grilla.dem[k] };
+  }).sort((a, b) => b.prob - a.prob || a.tmin - b.tmin);
+  $("pueblos").innerHTML = filas.map((f) => `
+    <li><button type="button" data-pueblo="${f.nombre}" ${estado.punto && estado.punto.nombre === f.nombre ? 'aria-current="true"' : ""}
+      aria-label="${f.nombre}: ${Math.round(f.prob * 100)} por ciento de probabilidad de helada, mínima ${fmtT(f.tmin)}">
+      <span class="p-nombre">${f.nombre}<small>mínima ${fmtT(f.tmin)} · celda a ${f.alt.toLocaleString("es-PE")} m</small></span>
+      <span class="p-barra" aria-hidden="true"><i style="width:${Math.max(2, Math.round(f.prob * 100))}%"></i></span>
+      <span class="p-prob">${Math.round(f.prob * 100)} %</span>
+    </button></li>`).join("");
+}
+
+function pintarNoches() {
+  const nav = $("noches");
+  if (!estado.noches.length) { nav.innerHTML = '<p class="nota">El pronóstico descargado no cubre una noche completa. Vuelve a intentarlo en unas horas.</p>'; return; }
+  nav.innerHTML = estado.noches.map((n, i) => `<button type="button" data-noche="${i}" aria-pressed="${i === estado.noche}"><strong>${n.titulo}</strong><span>${n.rango}</span></button>`).join("");
+}
+
+function redibujar() { pintarNoches(); pintarCapa(); pintarPanel(); }
+
+/* ----------------------------------------------------------------- carga */
+const espera = (ms) => new Promise((r) => setTimeout(r, ms));
+
+function mostrarCarga(fase, mensaje) {
+  $("falla").hidden = true;
+  $("carga").hidden = false;
+  const orden = ["descargando", "modelo", "listo"];
+  const actual = Math.max(0, orden.indexOf(fase));
+  document.querySelectorAll("#carga-pasos li").forEach((li, i) => { li.className = i < actual ? "hecho" : i === actual ? "activo" : ""; });
+  if (mensaje) $("carga-detalle").textContent = `${mensaje}. La primera vez tarda alrededor de un minuto.`;
+}
+
+function mostrarFalla(mensaje) {
+  $("carga").hidden = true;
+  $("falla").hidden = false;
+  $("falla-mensaje").textContent = mensaje;
+  $("falla-volver").hidden = !estado.fechaPedida;
+}
+
+async function cargar(fecha = "", reintentar = false) {
+  estado.fechaPedida = fecha;
+  const q = new URLSearchParams();
+  if (fecha) q.set("fecha", fecha);
+  mostrarCarga("descargando", "");
+  try {
+    let url = `/api/pronostico?${q}${reintentar ? "&reintentar=1" : ""}`;
+    let r;
+    for (;;) {                                   // el servidor responde 202 mientras prepara el pronostico
+      r = await fetch(url);
+      if (r.status !== 202) break;
+      const e = await r.json();
+      if (e.fase === "error") return mostrarFalla(e.mensaje);
+      mostrarCarga(e.fase, e.mensaje);
+      await espera(1500);
+      url = `/api/pronostico?${q}`;
+    }
+    if (r.status === 400) return mostrarFalla((await r.json()).mensaje);
+    if (!r.ok) return mostrarFalla("El servidor de Qasa respondió con un error. Revisa la terminal donde lo iniciaste.");
+    mostrarCarga("listo", "");
+    estado.datos = await r.json();
+  } catch (err) {
+    return mostrarFalla("No hay conexión con el servidor de Qasa. Revisa que siga corriendo (python app/app.py).");
+  }
+  estado.fecha = fecha;
+  history.replaceState(null, "", fecha ? `?fecha=${fecha}` : location.pathname);   // enlace que se puede compartir
+  estado.cacheNoche.clear();
+  estado.noches = construirNoches(estado.datos);
+  estado.noche = 0;
+  if (!estado.punto) elegirPuebloSinPintar(puebloInicial());
+  $("aviso-historico").hidden = !fecha;
+  $("fuente").textContent = `Fuente: ${estado.datos.fuente}. Datos generados el ${estado.datos.generado.replace("T", " a las ").replace("Z", " UTC")}.`;
+  $("carga").hidden = true;
+  if (marcador) marcador.setLatLng([estado.punto.lat, estado.punto.lon]);
+  else actualizarPunto();
+  redibujar();
+}
+
+/* Primera visita: el pueblo con mas riesgo de la primera noche, para que la pantalla diga algo util de entrada.
+   Si el usuario ya eligio un pueblo antes, se respeta. */
+function puebloInicial() {
+  const guardado = localStorage.getItem("qasa-pueblo");
+  if (guardado && PUEBLOS.some((p) => p[0] === guardado)) return guardado;
+  const n = estado.noches[0];
+  if (!n) return "Huaraz";
+  const est = estadisticaNoche(n, estado.umbral);
+  const mas = PUEBLOS.reduce((a, p) => (est.prob[indicePara(p[1], p[2])] > est.prob[indicePara(a[1], a[2])] ? p : a), PUEBLOS[0]);
+  return est.prob[indicePara(mas[1], mas[2])] >= 0.05 ? mas[0] : "Huaraz";   // sin riesgo en ningun pueblo: la capital
+}
+
+function elegirPuebloSinPintar(nombre) {
+  const [, lat, lon] = PUEBLOS.find((p) => p[0] === nombre);
+  estado.punto = { indice: indicePara(lat, lon), nombre, lat, lon };
+}
+
+/* ----------------------------------------------------------------- eventos */
+function eventos() {
+  $("noches").addEventListener("click", (e) => {
+    const b = e.target.closest("button[data-noche]");
+    if (!b) return;
+    estado.noche = +b.dataset.noche;
+    redibujar();
+  });
+  document.querySelectorAll('input[name="umbral"]').forEach((r) => r.addEventListener("change", () => { estado.umbral = +r.value; pintarCapa(); pintarPanel(); }));
+  document.querySelectorAll(".leyenda-modo button").forEach((b) => b.addEventListener("click", () => { estado.capa = b.dataset.capa; pintarCapa(); }));
+  $("pueblos").addEventListener("click", (e) => {
+    const b = e.target.closest("button[data-pueblo]");
+    if (!b) return;
+    elegirPueblo(b.dataset.pueblo);
+    mapa.panTo([estado.punto.lat, estado.punto.lon]);
+    $("veredicto").scrollIntoView({ behavior: "smooth", block: "start" });
+  });
+  $("falla-reintentar").addEventListener("click", () => cargar(estado.fechaPedida || "", true));
+  $("falla-volver").addEventListener("click", () => cargar(""));
+  $("volver-actual").addEventListener("click", () => cargar(""));
+
+  const hoy = new Date();
+  const max = new Date(hoy.getTime() - 3 * 86400e3).toISOString().slice(0, 10);
+  $("fecha-pasada").max = max;
+  $("fecha-pasada").min = "2022-01-01";
+  $("form-pasado").addEventListener("submit", (e) => {
+    e.preventDefault();
+    const f = $("fecha-pasada").value;
+    $("pasado-error").textContent = "";
+    if (!f) { $("pasado-error").textContent = "Elige una fecha."; return; }
+    if (f > max) { $("pasado-error").textContent = "Para noches recientes o futuras usa el pronóstico actual."; return; }
+    cargar(f);
+  });
+  window.addEventListener("resize", () => mapa && mapa.invalidateSize());
+}
+
+iniciarMapa();
+eventos();
+cargar(new URLSearchParams(location.search).get("fecha") || "");
