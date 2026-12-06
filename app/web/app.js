@@ -123,8 +123,39 @@ function limites(d) {
   return L.latLngBounds([g.lats[0] - dla, g.lons[0] - dlo], [g.lats[FILAS - 1] + dla, g.lons[COLS - 1] + dlo]);
 }
 
+/* Leaflet se carga aparte, con integridad y tiempo limite: si unpkg no responde, el pronostico
+   (veredicto, pueblos, detalle) funciona igual y el mapa muestra un aviso. */
+const LEAFLET = {
+  css: ["https://unpkg.com/leaflet@1.9.4/dist/leaflet.css", "sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY="],
+  js: ["https://unpkg.com/leaflet@1.9.4/dist/leaflet.js", "sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo="],
+};
+function cargarLeaflet(ms = 10000) {
+  return new Promise((ok, mal) => {
+    const css = Object.assign(document.createElement("link"), { rel: "stylesheet", href: LEAFLET.css[0], integrity: LEAFLET.css[1], crossOrigin: "anonymous" });
+    const js = Object.assign(document.createElement("script"), { src: LEAFLET.js[0], integrity: LEAFLET.js[1], crossOrigin: "anonymous" });
+    const reloj = setTimeout(() => mal(new Error("tiempo")), ms);
+    js.onload = () => { clearTimeout(reloj); window.L ? ok() : mal(new Error("sin L")); };
+    js.onerror = () => { clearTimeout(reloj); mal(new Error("no cargó")); };
+    document.head.append(css, js);
+  });
+}
+
+async function arrancarMapa() {
+  try {
+    await cargarLeaflet();
+    iniciarMapa();
+  } catch {
+    mapa = null;
+    $("mapa").innerHTML = '<p class="mapa-falla">No se pudo cargar el mapa. El pronóstico de tu pueblo funciona igual: míralo aquí abajo.</p>';
+    $("leyenda").hidden = true;
+    return;
+  }
+  if (estado.datos) { pintarCapa(); ponerMarcador(); }
+}
+
 function iniciarMapa() {
-  mapa = L.map("mapa", { zoomControl: true, attributionControl: true, minZoom: 8, maxZoom: 13, zoomSnap: 0.5 });
+  // En celular el mapa no se arrastra con un dedo: asi el dedo desplaza la pagina hasta el pronostico.
+  mapa = L.map("mapa", { zoomControl: true, attributionControl: true, minZoom: 8, maxZoom: 13, zoomSnap: 0.5, dragging: !L.Browser.mobile });
   L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}", {
     attribution: "Imágenes satelitales: Esri, Maxar, Earthstar Geographics · Pronóstico: GFS (NOAA) vía Open-Meteo",
     maxZoom: 13,
@@ -210,10 +241,11 @@ function pintarCapa() {
     img.data.set(c, k * 4);
   }
   ctx.putImageData(img, 0, 0);
+  pintarLeyenda();
+  if (!mapa) return;
   const url = lienzo.toDataURL();
   if (!capaHelada) capaHelada = L.imageOverlay(url, limites(estado.datos), { className: "capa-helada", interactive: false }).addTo(mapa);
   else capaHelada.setUrl(url);
-  pintarLeyenda();
 }
 
 function pintarLeyenda() {
@@ -257,20 +289,30 @@ function pintarGrillaPueblos() {
     .map((n) => `<li><button type="button" data-pueblo="${n}">${n}</button></li>`).join("");
 }
 
-function actualizarPunto() {
-  mostrarEleccion(false);
+function ponerMarcador() {
+  if (!mapa || !estado.punto) return;
   const { lat, lon } = estado.punto;
   if (!marcador) marcador = L.marker([lat, lon], { icon: L.divIcon({ className: "", html: '<div class="marcador-elegido"></div>', iconSize: [26, 26], iconAnchor: [13, 13] }), keyboard: false }).addTo(mapa);
   else marcador.setLatLng([lat, lon]);
+}
+
+function actualizarPunto() {
+  mostrarEleccion(false);
+  ponerMarcador();
   pintarPanel();
 }
 
 /* ----------------------------------------------------------------- panel */
 function nivelDe(p) {
-  if (p >= 0.5) return ["alto", "Helada probable"];
-  if (p >= 0.2) return ["medio", "Puede helar"];
-  if (p >= 0.05) return ["bajo", "Helada poco probable"];
-  return ["nada", "No se espera helada"];
+  if (p >= 0.5) return ["alto", "Muy probable"];
+  if (p >= 0.2) return ["medio", "Posible"];
+  if (p >= 0.05) return ["bajo", "Poco probable"];
+  return ["nada", "No se espera"];
+}
+
+/* Lo que cuenta como helada depende del umbral que eligio el usuario. */
+function nombreHelada() {
+  return estado.umbral >= 2 ? "escarcha en las plantas" : estado.umbral <= -2 ? "helada fuerte" : "helada";
 }
 
 function serieNoche(n, p) {
@@ -307,18 +349,20 @@ function pintarPanel() {
   // veredicto en palabras simples
   const noche = nocheFrase(n);
   const pasado = !!estado.fecha;
+  const h = nombreHelada();
   const frase = {
-    alto: pasado ? `${noche} el pronóstico daba <strong>helada</strong> ${enLugar}.` : `${noche} <strong>sí va a helar</strong> ${enLugar}.`,
-    medio: pasado ? `${noche} el pronóstico daba <strong>posible helada</strong> ${enLugar}.` : `${noche} <strong>puede helar</strong> ${enLugar}.`,
-    bajo: pasado ? `${noche} el pronóstico daba poca probabilidad de helada ${enLugar}.` : `${noche} es difícil que hiele ${enLugar}.`,
-    nada: pasado ? `${noche} el pronóstico no daba helada ${enLugar}.` : `${noche} no va a helar ${enLugar}.`,
+    alto: pasado ? `${noche}, según el modelo, <strong>era muy probable que hubiera ${h}</strong> ${enLugar}.` : `${noche} <strong>es muy probable que haya ${h}</strong> ${enLugar}, según el modelo.`,
+    medio: pasado ? `${noche}, según el modelo, <strong>podía haber ${h}</strong> ${enLugar}.` : `${noche} <strong>puede haber ${h}</strong> ${enLugar}, según el modelo.`,
+    bajo: pasado ? `${noche}, según el modelo, era poco probable que hubiera ${h} ${enLugar}.` : `${noche} es poco probable que haya ${h} ${enLugar}, según el modelo.`,
+    nada: pasado ? `${noche} el modelo no veía ${h} ${enLugar}.` : `${noche} el modelo no ve ${h} ${enLugar}.`,
   }[nivel];
   const desde = bajo.length && (nivel === "alto" || nivel === "medio") ? ` Desde ${horaHablada(bajo[0].hora).replace(/^a /, "")} hará mucho frío.` : "";
   const frio = `Lo más frío llega ${horaHablada(hmin.hora)}: ${grados(tmin)}.${desde}`;
+  // El modelo ve celdas de 3 km: el aire frio que baja de noche y se junta en hondonadas no lo ve.
+  const ojo = `El modelo mira una celda de 3 km a ${alt.toLocaleString("es-PE")} m. En hondonadas y fondos de quebrada, donde se junta el aire frío en noches despejadas y sin viento, puede helar aunque el modelo no lo vea.`;
   const accion = nivel === "alto" || nivel === "medio"
-    ? "Riega antes de las 5 de la tarde y cubre las plantas tiernas antes de que oscurezca."
-    : nivel === "bajo" ? "No hace falta proteger, salvo lo más delicado si tu chacra está en una hondonada."
-    : "No hace falta proteger tus cultivos.";
+    ? "Cubre almácigos y plantas tiernas antes de que oscurezca, y si el suelo está seco, riégalo durante el día."
+    : ojo;
   $("lugar-nombre").textContent = estado.punto.nombre;
   const elFrase = $("frase"); elFrase.dataset.nivel = nivel; elFrase.innerHTML = frase;
   $("frase-frio").textContent = frio;
@@ -375,7 +419,7 @@ function pintarAcciones(nivel, serie, hmin, tmin, prob, n) {
   const calma = hmin.W < 2;
   const items = [];
   if (nivel === "alto" || nivel === "medio") {
-    items.push(`<strong>Riega por la tarde, antes de las 17:00.</strong> El suelo húmedo guarda más calor del día y lo suelta durante la noche.`);
+    items.push(`<strong>Si el suelo está seco, riégalo durante el día.</strong> El suelo húmedo guarda más calor y lo suelta durante la noche.`);
     items.push(`<strong>Cubre almácigos y plantas tiernas antes de que oscurezca</strong> con manta, plástico o paja. Retira la cobertura cuando salga el sol.`);
     items.push(`<strong>Lo más frío llega hacia las ${horaMin}.</strong> ${calma ? "Habrá poco viento: el aire frío baja y se junta en hondonadas y partes bajas de la chacra." : "El viento mezcla el aire, así que el frío será más parejo en la ladera."}`);
     if (nivel === "alto") items.push(`<strong>Guarda bajo techo a las crías de ovejas y alpacas</strong> y revisa que tengan cama seca.`);
@@ -396,7 +440,7 @@ function pintarAcciones(nivel, serie, hmin, tmin, prob, n) {
     `${nivelDe(prob)[1]}: ${Math.round(prob * 100)} % de probabilidad de que el aire baje de ${umbral} °C.`,
     `Mínima esperada: ${fmtT(tmin)} hacia las ${horaMin}.`,
   ];
-  if (nivel === "alto" || nivel === "medio") lineas.push("Riega por la tarde y cubre las plantas tiernas antes de que oscurezca.");
+  if (nivel === "alto" || nivel === "medio") lineas.push("Cubre las plantas tiernas antes de que oscurezca y, si el suelo está seco, riégalo durante el día.");
   lineas.push("Pronóstico a 3 km de Qasa (equipo AVANT).");
   const texto = lineas.join("\n");
   $("whatsapp").href = `https://wa.me/?text=${encodeURIComponent(texto)}`;
@@ -538,7 +582,7 @@ function mostrarDatos(datos, fecha) {
   $("fuente").textContent = `Fuente: ${datos.fuente}. Datos generados el ${datos.generado.replace("T", " a las ").replace("Z", " UTC")}.`;
   $("carga").hidden = true;
   $("falla").hidden = true;
-  if (estado.punto) { if (marcador) marcador.setLatLng([estado.punto.lat, estado.punto.lon]); else actualizarPunto(); }
+  if (estado.punto) { ponerMarcador(); mostrarEleccion(false); }
   mostrarEleccion(!estado.punto);
   redibujar();
 }
@@ -562,14 +606,14 @@ function eventos() {
     const b = e.target.closest("button[data-pueblo]");
     if (!b) return;
     elegirPueblo(b.dataset.pueblo);
-    mapa.panTo([estado.punto.lat, estado.punto.lon]);
+    if (mapa) mapa.panTo([estado.punto.lat, estado.punto.lon]);
     $("veredicto").scrollIntoView({ behavior: "smooth", block: "start" });
   });
   $("grilla-pueblos").addEventListener("click", (e) => {
     const b = e.target.closest("button[data-pueblo]");
     if (!b) return;
     elegirPueblo(b.dataset.pueblo);
-    mapa.panTo([estado.punto.lat, estado.punto.lon]);
+    if (mapa) mapa.panTo([estado.punto.lat, estado.punto.lon]);
     $("veredicto").scrollIntoView({ behavior: "smooth", block: "start" });
   });
   $("cambiar-lugar").addEventListener("click", () => {
@@ -611,7 +655,7 @@ function eventos() {
   window.addEventListener("resize", () => mapa && mapa.invalidateSize());
 }
 
-iniciarMapa();
+arrancarMapa();
 pintarGrillaPueblos();
 eventos();
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").catch(() => { /* sin modo sin conexion: la app sigue en linea */ });

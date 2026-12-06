@@ -8,8 +8,8 @@
   <link rel="icon" href="data:,">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&family=Fraunces:ital,opsz,wght@0,9..144,500;0,9..144,700;1,9..144,500&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="">
+  <!-- Fuentes sin bloquear: si Google Fonts no responde, la pagina sale con las del sistema. -->
+  <link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&family=Fraunces:ital,opsz,wght@0,9..144,500;0,9..144,700;1,9..144,500&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
   <link rel="stylesheet" href="app.css">
 </head>
 <body>
@@ -20,8 +20,8 @@
 
     <div class="leyenda" id="leyenda" aria-label="Leyenda del mapa">
       <div class="leyenda-modo" role="group" aria-label="Qué muestra el mapa">
-        <button type="button" data-capa="prob" aria-pressed="true">Probabilidad de helada</button>
-        <button type="button" data-capa="tmin" aria-pressed="false">Temperatura mínima</button>
+        <button type="button" data-capa="prob" aria-pressed="true"><span class="largo">Probabilidad de helada</span><span class="corto">Helada</span></button>
+        <button type="button" data-capa="tmin" aria-pressed="false"><span class="largo">Temperatura mínima</span><span class="corto">Mínima</span></button>
       </div>
       <div class="leyenda-barra" id="leyenda-barra"></div>
       <div class="leyenda-marcas" id="leyenda-marcas"></div>
@@ -147,7 +147,6 @@
     </details>
   </aside>
 
-  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
   <script src="app.js"></script>
 </body>
 </html>
