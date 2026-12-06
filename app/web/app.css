@@ -144,6 +144,8 @@ body {
 .frase[data-nivel="medio"] strong { color: var(--escarcha); }
 .frase-frio { font-size: 19px; margin: 14px 0 0; }
 .frase-accion { font-size: 19px; margin: 10px 0 16px; padding-left: 14px; border-left: 3px solid var(--calor); } /* el borde ambar marca la accion de proteccion */
+.actualizado { margin: 12px 0 0; color: var(--texto-2); font-size: 14px; }
+.actualizado.viejo { color: var(--escarcha); }   /* mas de 6 h: el pronostico ya deberia haberse renovado */
 .sin-conexion { margin: 14px 0 0; padding: 10px 12px; border-radius: var(--radio-chico); background: var(--noche-2); color: var(--escarcha); font-size: 15px; }
 .sin-conexion[hidden], .elegir[hidden], .veredicto[hidden], .detalle[hidden] { display: none; }
 .detalle > summary { cursor: pointer; font-family: var(--serif); font-size: 20px; min-height: 48px; display: flex; align-items: center; }

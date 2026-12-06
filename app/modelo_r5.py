@@ -137,12 +137,28 @@ class _Net(nn.Module):
         return out
 
 
+def _torch_load(f):
+    """Carga segura (weights_only=True): solo tensores, numeros, textos y arreglos de numpy, sin ejecutar codigo
+    del archivo. Importa porque los pesos se bajan de un enlace."""
+    try:
+        from numpy._core.multiarray import _reconstruct
+    except ImportError as e:   # numpy 1.x no puede leer pesos guardados con numpy 2
+        raise RuntimeError("Los pesos se guardaron con numpy 2: instala numpy>=2.0 (requirements.txt).") from e
+    tipos = [getattr(np.dtypes, n) for n in dir(np.dtypes) if n.endswith("DType")]   # clases de tipo de dato de numpy 2
+    seguros = [np.ndarray, np.dtype, _reconstruct, *tipos]
+    if hasattr(torch.serialization, "safe_globals"):
+        with torch.serialization.safe_globals(seguros):
+            return torch.load(f, map_location="cpu", weights_only=True)
+    raise RuntimeError("Se necesita torch 2.5 o posterior para cargar los pesos de forma segura (requirements.txt).")
+
+
 def _cargar_pesos(ruta):
     """Lee el archivo de pesos. Si no existe entero, une en memoria las partes `<ruta>.parte00`, `<ruta>.parte01`, ...
-    (GitHub limita cada archivo a 100 MB; las partes se generan con `experimentos/scripts/partir_pesos.py`)."""
+    (GitHub limita cada archivo a 100 MB; las partes son el archivo cortado en orden, por ejemplo con
+    `split -b 95M -d -a 2 modelo_r5.pt modelo_r5.pt.parte`)."""
     import glob, io, os
     if os.path.exists(ruta):
-        return torch.load(ruta, map_location="cpu", weights_only=False)
+        return _torch_load(ruta)
     partes = sorted(glob.glob(ruta + ".parte*"))
     if not partes:
         raise FileNotFoundError(f"no existe {ruta} ni sus partes {ruta}.parteNN")
@@ -151,7 +167,7 @@ def _cargar_pesos(ruta):
         with open(q, "rb") as f:
             datos.write(f.read())
     datos.seek(0)
-    return torch.load(datos, map_location="cpu", weights_only=False)
+    return _torch_load(datos)
 
 
 class ModeloR5:
@@ -284,7 +300,7 @@ class ModeloR5:
 if __name__ == "__main__":
     # Verificacion: reproduce la submission del notebook final a partir de test.npz
     import os, sys, time
-    raiz = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+    raiz = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))   # este archivo vive en app/
     dev = sys.argv[1] if len(sys.argv) > 1 else "cpu"
     te = np.load(os.path.join(raiz, "data/test.npz"))
     t0 = time.time()

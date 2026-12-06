@@ -36,10 +36,9 @@ models/checkpoints_*/
 *.ckpt
 *.tmp
 
-# Pesos intermedios de experimentos. El entregable va en models/modelo.pt;
-# si el modelo final es un ensamble, agregar excepciones explícitas, p. ej.:
-# !models/R5_final_s1_best.pt
-models/*_best.pt
+# Pesos: no van a GitHub (el final pesa 205 MB y el límite es 100 MB). El entregable,
+# models/modelo_r5.pt, se publica aparte y su enlace está en app/README.md.
+models/*.pt
 
 # Otros
 *.pkpass

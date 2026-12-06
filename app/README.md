@@ -31,20 +31,19 @@ Linux o macOS:
 ```bash
 python3 -m venv .venv
 source .venv/bin/activate
-pip install numpy pandas requests
-pip install torch --index-url https://download.pytorch.org/whl/cpu
+pip install "numpy>=2.0" pandas requests
+pip install "torch>=2.5" --index-url https://download.pytorch.org/whl/cpu
 ```
 
-Windows (PowerShell):
+Windows (PowerShell o cmd). Se llama al Python del entorno directamente, así no hace falta activarlo (en PowerShell, `Activate.ps1` suele estar bloqueado por la política de ejecución):
 
 ```powershell
 python -m venv .venv
-.venv\Scripts\Activate.ps1
-pip install numpy pandas requests
-pip install torch --index-url https://download.pytorch.org/whl/cpu
+.venv\Scripts\python -m pip install "numpy>=2.0" pandas requests
+.venv\Scripts\python -m pip install "torch>=2.5" --index-url https://download.pytorch.org/whl/cpu
 ```
 
-La línea de `torch` instala la versión para CPU, que pesa mucho menos que la versión con CUDA y basta para la app. Si ya tienes PyTorch con GPU, puedes saltarla. `requirements.txt` también sirve (`pip install -r requirements.txt`), pero además instala Jupyter y matplotlib, que solo se usan para entrenar.
+La línea de `torch` instala la versión para CPU, que pesa mucho menos que la versión con CUDA y basta para la app. Si ya tienes PyTorch con GPU, puedes saltarla. `requirements.txt` también sirve (`pip install -r requirements.txt`), pero además instala Jupyter y matplotlib, que solo se usan para entrenar. La app necesita numpy 2 o posterior (los pesos se guardaron con numpy 2) y torch 2.5 o posterior (para cargarlos de forma segura). Probada en Linux con Python 3.14.10, numpy 2.5.5, pandas 3.1.1, requests 2.34.2 y torch 2.15.0.
 
 ## 3. Bajar el archivo de relieve (`data/static.npz`)
 
@@ -67,7 +66,15 @@ Los pesos pesan 205 MB y GitHub no acepta archivos de más de 100 MB, así que e
 
 **Enlace de descarga: [ENLACE PENDIENTE: el equipo lo agrega al publicar los pesos]**
 
-Guarda el archivo como `models/modelo_r5.pt`. Son exactamente los pesos de nuestra submission en Kaggle, generados por `train/submission_notebook.ipynb`.
+Guarda el archivo como `models/modelo_r5.pt`. Son exactamente los pesos de nuestra submission en Kaggle, generados por `train/submission_notebook.ipynb`. Comprueba que se bajó entero (205,432,146 bytes):
+
+```bash
+sha256sum models/modelo_r5.pt                 # Linux; en macOS: shasum -a 256 models/modelo_r5.pt
+# Windows (PowerShell): Get-FileHash models\modelo_r5.pt
+# debe dar 2a6e4ac245614398cf2ad74162e26d3f01569a3fd7dfdba71975fdccd4e004fb
+```
+
+La app carga los pesos en modo seguro (`weights_only=True`): solo acepta tensores y arreglos, nunca código. Si los pesos se publican partidos en trozos (`modelo_r5.pt.parte00`, `.parte01`…), basta dejarlos en `models/`: la app los une sola.
 
 Al terminar, deben existir estos tres archivos:
 
@@ -80,10 +87,10 @@ app/incertidumbre_r5.npz     (ya viene en el repositorio)
 ## 5. Ejecutar la app
 
 ```bash
-python app/app.py
+python app/app.py                  # Windows: .venv\Scripts\python app\app.py
 ```
 
-Abre **http://127.0.0.1:8000** en el navegador. La primera carga tarda alrededor de un minuto: la app descarga el pronóstico GFS (221 puntos de la grilla) y corre el modelo para las próximas tres noches. La pantalla de carga muestra cada paso. Las siguientes visitas son instantáneas. El pronóstico se renueva solo cada 3 horas mientras la app sigue abierta.
+Abre **http://127.0.0.1:8350** en el navegador. La primera carga tarda alrededor de un minuto: la app descarga el pronóstico GFS (221 puntos de la grilla) y corre el modelo para las próximas tres noches. La pantalla de carga muestra cada paso. Las siguientes visitas son instantáneas. El pronóstico se renueva solo cada 3 horas mientras la app sigue abierta.
 
 Para detenerla, presiona `Ctrl + C` en la terminal.
 
@@ -91,9 +98,9 @@ Para detenerla, presiona `Ctrl + C` en la terminal.
 
 | Comando | Para qué |
 |---|---|
-| `python app/app.py --puerto 8080` | Usar otro puerto si el 8000 está ocupado |
+| `python app/app.py --puerto 8080` | Usar otro puerto si el 8350 está ocupado (la app avisa al iniciar) |
 | `python app/app.py --cpu` | Forzar CPU aunque haya GPU |
-| `python app/app.py --host 0.0.0.0` | Abrirla desde otros equipos de la misma red: `http://<IP-de-tu-PC>:8000` |
+| `python app/app.py --host 0.0.0.0` | Abrirla desde otros equipos de la misma red: `http://<IP-de-tu-PC>:8350` |
 
 ## Qué probar (recorrido de 3 minutos)
 
@@ -102,9 +109,9 @@ Para detenerla, presiona `Ctrl + C` en la terminal.
 3. **Cambiar de noche.** Las pestañas de arriba muestran esta noche, mañana y pasado mañana.
 4. **Explorar el mapa.** Al pasar el mouse sobre el mapa se ve la probabilidad de helada y la altitud de cada celda. Al hacer clic, el veredicto se calcula para ese punto.
 5. **Ver más detalle.** Allí están la probabilidad, el margen de error del modelo, la curva de la noche hora por hora frente al pronóstico global de 27 km, el umbral de helada (escarcha en plantas, helada o helada fuerte) y los pasos para proteger el cultivo.
-6. **Una noche con helada.** En diciembre (época de lluvias) casi no hiela. Para ver una noche de invierno, abre **http://127.0.0.1:8000/?fecha=2025-07-15** y elige **Chavín de Huántar**, o toca las zonas altas que el mapa pinta de blanco. En los pueblos del fondo del valle (Huaraz, Carhuaz, Caraz) el modelo casi nunca ve helada (ver "Límites"). También se llega desde "Revisar una noche pasada", dentro de "Cómo se calcula y qué tan confiable es".
+6. **Una noche con helada.** En diciembre (época de lluvias) casi no hiela. Para ver una noche de invierno, abre **http://127.0.0.1:8350/?fecha=2025-07-15** y elige **Chavín de Huántar**, o toca las zonas altas que el mapa pinta de blanco. En los pueblos del fondo del valle (Huaraz, Carhuaz, Caraz) el modelo casi nunca ve helada (ver "Límites"). También se llega desde "Revisar una noche pasada", dentro de "Cómo se calcula y qué tan confiable es".
 7. **Compartir.** "Enviar por WhatsApp" arma el aviso listo para mandar al grupo de la comunidad.
-8. **Mala conexión.** Después de una primera carga, la página guarda el último pronóstico en el navegador. Si se cae la conexión con el servidor, sigue mostrando la copia e indica su antigüedad.
+8. **Mala conexión.** Después de una primera carga, la página guarda el último pronóstico en el navegador. Si se cae la conexión con el servidor, sigue mostrando la copia e indica su antigüedad. Abierta en la misma computadora (`127.0.0.1`), también guarda la página y el mapa para abrirla sin red. Desde otro equipo por la IP de la red local (`--host 0.0.0.0`), el navegador solo permite eso con HTTPS, así que ahí se guarda el pronóstico pero no la página.
 
 ## Cómo funciona
 
@@ -121,7 +128,7 @@ Open-Meteo (GFS, 17 x 13 celdas de ~27 km, RH, T, U, V)
 | Archivo | Qué hace |
 |---|---|
 | `app/app.py` | Servidor web: descarga el GFS, corre el modelo, calcula y entrega los datos a la página |
-| `app/modelo_r5.py` | Carga los pesos y hace la inferencia (depende solo de numpy, pandas y torch) |
+| `app/modelo_r5.py` | Carga los pesos y hace la inferencia (depende solo de numpy, pandas y torch). `python app/modelo_r5.py cpu` comprueba que reproduce nuestra submission de Kaggle a partir de `data/test.npz` (necesita la data completa del paso 3 y `train/submission.csv`); al construir la app dio diferencias de 0.008 % en humedad y 0.001 °C en temperatura |
 | `app/incertidumbre_r5.npz` | Error típico del modelo por hora del día y celda, medido en validación |
 | `app/gfs_forecast.py` | Descarga del GFS desde Open-Meteo (archivo oficial del reto, sin cambios) |
 | `app/web/` | Interfaz: `index.html`, `app.css`, `app.js` y `sw.js` (copia para usar sin conexión) |
@@ -134,7 +141,7 @@ Un ajuste propio de la app: a las 00 UTC (19:00 en Lima), cada día de la simula
 | Mensaje o síntoma | Qué hacer |
 |---|---|
 | `Falta data/static.npz` o `Falta models/modelo_r5.pt` al iniciar | Revisa los pasos 3 y 4 |
-| `Address already in use` | El puerto 8000 está ocupado: `python app/app.py --puerto 8080` |
+| `El puerto 8350 está ocupado` | Usa otro: `python app/app.py --puerto 8351` |
 | La página dice "No hay conexión con Open-Meteo" | Revisa la conexión a internet y pulsa "Volver a intentar" |
 | La página dice "Open-Meteo limitó las descargas" | El plan gratuito permite 5,000 llamadas por hora y cada descarga usa ~221. Espera unos minutos |
 | El proceso se cierra mientras dice "Bajando el pronóstico a 3 km" | Falta memoria: cierra otros programas (se necesitan ~2.5 GB libres) |
