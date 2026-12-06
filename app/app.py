@@ -58,7 +58,10 @@ HORAS_NOCHE_UTC = {23, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13}   # 18:00 a
 
 TIPOS = {".html": "text/html; charset=utf-8", ".css": "text/css; charset=utf-8",
          ".js": "text/javascript; charset=utf-8", ".json": "application/json; charset=utf-8",
-         ".png": "image/png", ".svg": "image/svg+xml", ".woff2": "font/woff2", ".ico": "image/x-icon"}
+         ".png": "image/png", ".svg": "image/svg+xml", ".woff2": "font/woff2", ".ico": "image/x-icon",
+         ".webmanifest": "application/manifest+json; charset=utf-8"}
+COMPRIMIBLES = {".html", ".css", ".js", ".json", ".svg", ".webmanifest"}
+_gz_estaticos = {}   # (ruta, mtime) -> bytes gzip
 
 
 def ahora_utc():
@@ -401,7 +404,13 @@ def crear_handler(motor):
                 valido = False
             if not valido:
                 return self._enviar(404, b"No encontrado", "text/plain; charset=utf-8")
-            self._enviar(200, archivo.read_bytes(), TIPOS.get(archivo.suffix.lower(), "application/octet-stream"))
+            tipo = TIPOS.get(archivo.suffix.lower(), "application/octet-stream")
+            if archivo.suffix.lower() in COMPRIMIBLES:      # texto: se manda comprimido (se calcula una vez por version)
+                clave_gz = (str(archivo), archivo.stat().st_mtime)
+                if clave_gz not in _gz_estaticos:
+                    _gz_estaticos[clave_gz] = gzip.compress(archivo.read_bytes(), 9)
+                return self._enviar(200, _gz_estaticos[clave_gz], tipo, gz=True)
+            self._enviar(200, archivo.read_bytes(), tipo)
 
     return Handler
 

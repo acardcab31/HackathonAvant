@@ -1,0 +1,10 @@
+{
+  "name": "Qasa · Heladas a 3 km en la Cordillera Blanca",
+  "short_name": "Qasa",
+  "description": "Probabilidad de helada por noche, a 3 km de resolución, para agricultores de la Cordillera Blanca.",
+  "lang": "es",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#070f1e",
+  "theme_color": "#0c1729"
+}

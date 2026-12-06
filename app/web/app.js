@@ -5,15 +5,17 @@
 const HORA_LIMA = -5;                 // Peru no cambia de hora
 const FILAS = 70, COLS = 35, N = FILAS * COLS;
 
-// Pueblos de referencia (coordenadas aproximadas del centro urbano). La altitud que se muestra es la media
-// de la celda de 3 km del modelo, no la del pueblo.
+// Pueblos de referencia: centro urbano aproximado y altitud del pueblo segun el modelo de relieve Copernicus
+// de 90 m (consultado en la API de elevacion de Open-Meteo el 5 dic 2026). Cada pueblo usa, entre su celda de 3 km
+// y las 8 vecinas, la de altitud mas parecida a la del pueblo: en los valles la celda propia puede estar cientos
+// de metros mas arriba (Chavin: 570 m) y ver frio que el pueblo no tiene.
 const PUEBLOS = [
-  ["Huaraz", -9.527, -77.528], ["Carhuaz", -9.282, -77.646], ["Yungay", -9.139, -77.744],
-  ["Caraz", -9.048, -77.810], ["Marcará", -9.322, -77.603],
-  ["Recuay", -9.721, -77.456], ["Cátac", -9.801, -77.429], ["Aija", -9.781, -77.610],
-  ["Chavín de Huántar", -9.587, -77.177], ["Huari", -9.347, -77.171], ["Chacas", -9.162, -77.367],
-  ["Piscobamba", -8.862, -77.358], ["Pomabamba", -8.820, -77.461], ["Sihuas", -8.555, -77.631],
-  ["Chiquián", -10.152, -77.157],
+  ["Huaraz", -9.527, -77.528, 3054], ["Carhuaz", -9.282, -77.646, 2637], ["Yungay", -9.139, -77.744, 2497],
+  ["Caraz", -9.048, -77.810, 2265], ["Marcará", -9.322, -77.603, 2750], ["Olleros", -9.667, -77.466, 3430],
+  ["Recuay", -9.721, -77.456, 3396], ["Cátac", -9.801, -77.429, 3590], ["Aija", -9.781, -77.610, 3392],
+  ["Conococha", -10.123, -77.283, 4014], ["Chavín de Huántar", -9.587, -77.177, 3135], ["Huari", -9.347, -77.171, 3100],
+  ["Chacas", -9.162, -77.367, 3332], ["Piscobamba", -8.862, -77.358, 3348], ["Pomabamba", -8.820, -77.461, 2941],
+  ["Sihuas", -8.555, -77.631, 2732], ["Chiquián", -10.152, -77.157, 3379],
 ];
 
 const estado = {
@@ -426,7 +428,7 @@ function pintarPanel() {
   $("aviso-historico-texto").textContent = pasado ? `Estás revisando la noche del ${fechaConAnio(n.inicio)}.` : "";
 
   // detalle
-  $("lugar-alt").textContent = `${texto}. Celda de 3 km a ${alt.toLocaleString("es-PE")} m de altitud.`;
+  $("lugar-alt").textContent = `${texto}. Celda de 3 km a ${alt.toLocaleString("es-PE")} m de altitud${estado.punto.alt ? ` (el pueblo está a ${estado.punto.alt.toLocaleString("es-PE")} m)` : ""}.`;
   $("prob").textContent = Math.round(prob * 100);
   $("prob-texto").textContent = `de probabilidad, según el modelo, de que el aire baje de ${fmtT(estado.umbral).replace(".0", "")} la noche del ${n.rango}`;
   const filas = [
@@ -517,8 +519,8 @@ function pintarAcciones(nivel, serie, hmin, tmin, prob, n, enCurso) {
 
 function pintarPueblos(n, est) {
   if (!n) { $("pueblos").innerHTML = ""; return; }
-  const filas = PUEBLOS.map(([nombre, lat, lon]) => {
-    const k = indicePara(lat, lon);
+  const filas = PUEBLOS.map(([nombre, lat, lon, alt]) => {
+    const k = celdaPueblo(lat, lon, alt);
     return { nombre, k, prob: est.prob[k], tmin: est.tmin[k], alt: estado.datos.grilla.dem[k] };
   }).sort((a, b) => b.prob - a.prob || a.tmin - b.tmin);
   $("pueblos").innerHTML = filas.map((f) => `
@@ -680,8 +682,23 @@ function mostrarDatos(datos, fecha) {
 }
 
 function elegirPuebloSinPintar(nombre) {
-  const [, lat, lon] = PUEBLOS.find((p) => p[0] === nombre);
-  estado.punto = { indice: indicePara(lat, lon), nombre, lat, lon };
+  const [, lat, lon, alt] = PUEBLOS.find((p) => p[0] === nombre);
+  estado.punto = { indice: celdaPueblo(lat, lon, alt), nombre, lat, lon, alt };
+}
+
+/* La celda del pueblo, o la vecina (3 km como maximo) de altitud mas parecida a la del pueblo. */
+function celdaPueblo(lat, lon, alt) {
+  const k = indicePara(lat, lon);
+  if (k < 0) return k;
+  const dem = estado.datos.grilla.dem, i = Math.floor(k / COLS), j = k % COLS;
+  let mejor = k;
+  for (let di = -1; di <= 1; di++) for (let dj = -1; dj <= 1; dj++) {
+    const ii = i + di, jj = j + dj;
+    if (ii < 0 || ii >= FILAS || jj < 0 || jj >= COLS) continue;
+    const c = ii * COLS + jj;
+    if (Math.abs(dem[c] - alt) < Math.abs(dem[mejor] - alt)) mejor = c;
+  }
+  return mejor;
 }
 
 /* ----------------------------------------------------------------- eventos */

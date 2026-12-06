@@ -6,6 +6,8 @@
   <title>Qasa · Heladas a 3 km en la Cordillera Blanca</title>
   <meta name="description" content="Probabilidad de helada por noche, a 3 km de resolución, para agricultores de la Cordillera Blanca (Áncash).">
   <link rel="icon" href="data:,">
+  <link rel="manifest" href="manifest.webmanifest">
+  <meta name="theme-color" content="#0c1729">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <!-- Fuentes sin bloquear: si Google Fonts no responde, la pagina sale con las del sistema. -->
@@ -136,6 +138,7 @@
         <p>La probabilidad de helada combina la temperatura que predice el modelo con su error típico para esa hora y ese lugar, medido al validar con datos que no vio al entrenar. De noche, el error típico de la temperatura va de unos 0.6 °C al anochecer a cerca de 1.1 °C al amanecer, justo cuando suele helar.</p>
         <p>Ese error mide cuánto se aleja el modelo de la simulación regional WRF con la que aprendió. No incluye cuánto se aleja esa simulación de la realidad ni cuánto se equivoca el pronóstico global a dos o tres días, así que la probabilidad real es algo más incierta que la que se muestra, sobre todo para la tercera noche.</p>
         <p>El modelo aprendió con datos de febrero a junio de 2024. En los meses de lluvia, de diciembre a marzo, su precisión no está medida.</p>
+        <p>Cada pueblo usa la celda de 3 km (la suya o una vecina) con la altitud más parecida a la del pueblo, tomada del modelo de relieve Copernicus de 90 m.</p>
         <p>Las acciones sugeridas (cubrir las plantas tiernas, regar si el suelo está seco, abrigar a las crías) son prácticas comunes de protección contra heladas. Para tu cultivo en particular, consulta a la agencia agraria de tu zona.</p>
         <p class="nota" id="fuente"></p>
       </div>

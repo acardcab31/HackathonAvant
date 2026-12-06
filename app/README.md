@@ -104,12 +104,12 @@ Para detenerla, presiona `Ctrl + C` en la terminal.
 
 ## Qué probar (recorrido de 3 minutos)
 
-1. **Elegir el lugar.** La primera pantalla pregunta "¿Dónde está tu chacra?". Toca un pueblo, por ejemplo Chavín de Huántar.
+1. **Elegir el lugar.** La primera pantalla pregunta "¿Dónde está tu chacra?". Toca un pueblo, por ejemplo Conococha, en la puna a 4,014 m.
 2. **Leer el veredicto.** Una frase dice qué tan probable es la helada según el modelo, a qué hora llega lo más frío y qué hacer. "Escuchar el aviso" lo lee en voz alta, para quien no lee con facilidad.
 3. **Cambiar de noche.** Las pestañas de arriba muestran esta noche, mañana y pasado mañana.
 4. **Explorar el mapa.** Al pasar el mouse sobre el mapa se ve la probabilidad de helada y la altitud de cada celda. Al hacer clic, el veredicto se calcula para ese punto.
 5. **Ver más detalle.** Allí están la probabilidad, el margen de error del modelo, la curva de la noche hora por hora frente al pronóstico global de 27 km, el umbral de helada (escarcha en plantas, helada o helada fuerte) y los pasos para proteger el cultivo.
-6. **Una noche con helada.** En diciembre (época de lluvias) casi no hiela. Para ver una noche de invierno, abre **http://127.0.0.1:8350/?fecha=2025-07-15** y elige **Chavín de Huántar**, o toca las zonas altas que el mapa pinta de blanco. En los pueblos del fondo del valle (Huaraz, Carhuaz, Caraz) el modelo casi nunca ve helada (ver "Límites"). También se llega desde "Revisar una noche pasada", dentro de "Cómo se calcula y qué tan confiable es".
+6. **Una noche con helada.** En diciembre (época de lluvias) casi no hiela. Para ver una noche de invierno, abre **http://127.0.0.1:8350/?fecha=2025-07-15** y elige **Conococha** o **Chavín de Huántar**, o toca las zonas altas que el mapa pinta de blanco. En los pueblos del fondo del valle (Huaraz, Carhuaz, Caraz) el modelo casi nunca ve helada (ver "Límites"). También se llega desde "Revisar una noche pasada", dentro de "Cómo se calcula y qué tan confiable es".
 7. **Compartir.** "Enviar por WhatsApp" arma el aviso listo para mandar al grupo de la comunidad.
 8. **Mala conexión.** Después de una primera carga, la página guarda el último pronóstico en el navegador. Si se cae la conexión con el servidor, sigue mostrando la copia e indica su antigüedad. Abierta en la misma computadora (`127.0.0.1`), también guarda la página y el mapa para abrirla sin red. Desde otro equipo por la IP de la red local (`--host 0.0.0.0`), el navegador solo permite eso con HTTPS, así que ahí se guarda el pronóstico pero no la página.
 
@@ -153,5 +153,5 @@ Un ajuste propio de la app: a las 00 UTC (19:00 en Lima), cada día de la simula
 - El modelo aprendió con datos de febrero a junio de 2024. Su precisión en la época de lluvias (diciembre a marzo) no está medida.
 - La probabilidad usa el error típico del modelo por hora y lugar, no una incertidumbre propia de cada día. Ese error mide cuánto se aleja el modelo de la simulación WRF con la que aprendió: no incluye el error de esa simulación frente a la realidad ni el del pronóstico global a dos o tres días. La probabilidad real es algo más incierta que la mostrada, sobre todo en la tercera noche, y la app lo advierte.
 - El pronóstico mide el aire a 2 m. En noches despejadas y sin viento, las hojas y el suelo se enfrían más, por eso existe el umbral "escarcha en plantas" (aire bajo 2 °C).
-- Los pueblos de la lista usan coordenadas aproximadas de su centro. La altitud que se muestra es la media de la celda de 3 km, no la del pueblo.
+- Los pueblos de la lista usan coordenadas aproximadas de su centro y su altitud según el modelo de relieve Copernicus de 90 m. Cada pueblo usa, entre su celda de 3 km y las vecinas, la de altitud más parecida a la del pueblo: en los valles la celda propia puede estar cientos de metros más arriba (en Chavín de Huántar, 570 m) y ver un frío que el pueblo no tiene. La página muestra ambas altitudes.
 - El modelo casi nunca ve helada bajo los 4,000 m: en la simulación WRF con la que se entrenó, esas celdas casi nunca bajan de 0 °C. Las heladas de fondo de valle, donde el aire frío se junta en noches despejadas y sin viento, ocurren a escala menor que 3 km. Por eso, cuando el modelo no ve helada, la app lo dice así ("el modelo no ve helada") y recuerda que en hondonadas puede helar igual, en lugar de asegurar que no helará.
