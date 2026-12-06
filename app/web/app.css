@@ -42,8 +42,8 @@ body {
 .saltar:focus { left: 8px; }
 
 /* ---------- escena: mapa a pantalla completa ---------- */
-.escena { position: fixed; inset: 0; }
-.mapa { position: absolute; inset: 0; background: var(--noche-0); }
+.escena { position: fixed; top: 0; right: 0; bottom: 0; left: 0; }   /* cuatro lados por separado: Safari < 14.1 no entiende la forma corta */
+.mapa { position: absolute; top: 0; right: 0; bottom: 0; left: 0; background: var(--noche-0); }
 
 /* Satelite llevado a noche: el relieve y los nevados se reconocen, pero sin competir con la escarcha. */
 .mapa .leaflet-tile-pane { filter: grayscale(1) brightness(0.5) sepia(0.55) hue-rotate(178deg) saturate(1.5) contrast(1.08); }
@@ -52,6 +52,7 @@ body {
 .mapa.leaflet-container { font-family: var(--sans); background: var(--noche-0); }
 .mapa .leaflet-control-attribution { background: rgba(7, 15, 30, 0.75) !important; color: var(--texto-2) !important; font-size: 11px; }
 .mapa .leaflet-control-attribution a { color: var(--escarcha) !important; }
+#mapa .leaflet-bar a { width: 44px; height: 44px; line-height: 44px; font-size: 22px; }   /* objetivo tactil minimo; el id gana a .leaflet-touch */
 .mapa .leaflet-bar a { background: var(--noche-1); color: var(--texto); border-color: var(--linea); }
 .mapa .leaflet-bar a:hover { background: var(--noche-2); }
 .mapa .leaflet-bar a.leaflet-disabled { background: var(--noche-1); color: var(--linea); }
@@ -81,12 +82,12 @@ body {
 .leyenda-modo button[aria-pressed="true"] { color: var(--noche-0); background: var(--escarcha); border-color: var(--escarcha); font-weight: 700; }
 .leyenda-modo .corto { display: none; }
 .leyenda-barra { height: 12px; border-radius: 3px; }
-.mapa-falla { margin: 0; position: absolute; inset: 0; display: grid; place-items: center; padding: 24px; text-align: center; color: var(--texto-2); }
+.mapa-falla { margin: 0; position: absolute; top: 0; right: 0; bottom: 0; left: 0; display: grid; place-items: center; padding: 24px; text-align: center; color: var(--texto-2); }
 .leyenda-marcas { display: flex; justify-content: space-between; font-size: 12px; color: var(--texto-2); margin-top: 4px; }
 
 /* ---------- estados de carga y error ---------- */
 .carga, .falla {
-  position: absolute; inset: 0; z-index: 900; display: grid; place-items: center;
+  position: absolute; top: 0; right: 0; bottom: 0; left: 0; z-index: 900; display: grid; place-items: center;
   background: rgba(7, 15, 30, 0.72); padding: 16px;
 }
 .carga[hidden], .falla[hidden] { display: none; }
@@ -160,15 +161,14 @@ body {
 .detalle[open] > summary::after, .acerca[open] summary::after { content: "−"; }
 .lugar-alt { color: var(--texto-2); font-size: 15px; margin: 0 0 6px; }
 .mapa .leaflet-tooltip.sonda { background: var(--noche-1); color: var(--texto); border: 1px solid var(--linea); border-radius: var(--radio-chico); font-family: var(--sans); font-size: 13px; box-shadow: none; }
+#mapa .leaflet-popup.sonda .leaflet-popup-content-wrapper, #mapa .leaflet-popup.sonda .leaflet-popup-tip { background: var(--noche-1); color: var(--texto); border: 1px solid var(--linea); box-shadow: none; }
+#mapa .leaflet-popup.sonda .leaflet-popup-content { margin: 10px 12px; font-family: var(--sans); font-size: 14px; }
 .mapa .leaflet-tooltip.sonda::before { border-top-color: var(--noche-1) !important; }
+.veredicto:focus { outline: none; }   /* recibe el foco por programa al elegir un pueblo; no es un control */
 .veredicto { margin: 22px 0 0; padding: 20px 0 8px; border-top: 1px solid var(--linea); }
 .veredicto .lugar { display: flex; flex-wrap: wrap; align-items: center; gap: 0 10px; }
 .lugar { margin: 0; font-size: 15px; color: var(--texto-2); }
 .lugar #lugar-nombre { color: var(--texto); font-weight: 700; }
-.nivel { font-family: var(--serif); font-size: 34px; line-height: 1.1; margin: 8px 0 0; font-weight: 700; }
-.nivel[data-nivel="alto"] { color: var(--escarcha-fuerte); }
-.nivel[data-nivel="medio"] { color: var(--escarcha); }
-.nivel[data-nivel="bajo"], .nivel[data-nivel="nada"] { color: var(--texto); }
 .cifras { display: flex; align-items: baseline; gap: 12px; margin-top: 10px; }
 .cifra-principal { margin: 0; font-family: var(--serif); white-space: nowrap; }
 .cifra-principal .num { font-size: 64px; line-height: 1; font-weight: 500; font-variant-numeric: tabular-nums; }
@@ -187,7 +187,7 @@ body {
 
 .segmentos { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
 .segmentos label { position: relative; }
-.segmentos input { position: absolute; opacity: 0; inset: 0; margin: 0; cursor: pointer; }
+.segmentos input { position: absolute; opacity: 0; top: 0; right: 0; bottom: 0; left: 0; margin: 0; cursor: pointer; }
 .segmentos span {
   display: block; min-height: 58px; padding: 8px 8px; font-size: 14px; line-height: 1.2; font-weight: 700;
   border: 1px solid var(--linea); border-radius: var(--radio-chico); cursor: pointer;
@@ -200,7 +200,7 @@ body {
 /* grafico */
 .curva figure { margin: 0; }
 #grafico { width: 100%; height: auto; display: block; }
-#grafico text { font-family: var(--sans); font-size: 11px; fill: var(--texto-2); }
+#grafico text { font-family: var(--sans); font-size: 13px; fill: var(--texto-2); }   /* ~12 px reales en un celular de 360 px */
 #grafico .eje { stroke: var(--linea); stroke-width: 1; }
 #grafico .zona-helada { fill: rgba(191, 228, 255, 0.10); }
 #grafico .linea-umbral { stroke: var(--escarcha); stroke-width: 1.2; stroke-dasharray: 4 4; }
@@ -208,7 +208,7 @@ body {
 #grafico .linea-t { fill: none; stroke: var(--escarcha-fuerte); stroke-width: 2.5; stroke-linejoin: round; }
 #grafico .linea-gfs { fill: none; stroke: var(--texto-2); stroke-width: 1.5; stroke-dasharray: 2 4; }
 #grafico .punto-min { fill: var(--escarcha-fuerte); }
-#grafico .texto-min { fill: var(--texto); font-weight: 700; font-size: 12px; }
+#grafico .texto-min { fill: var(--texto); font-weight: 700; font-size: 14px; }
 #grafico .texto-umbral { fill: var(--escarcha); }
 
 /* acciones */
@@ -260,7 +260,7 @@ body {
 /* ---------- celular: mapa arriba, pronostico debajo ---------- */
 @media (max-width: 820px) {
   /* mapa bajo y sin arrastre con un dedo (app.js): el pronostico queda a la vista y la pagina se desplaza */
-  .escena { position: relative; inset: auto; height: 38vh; min-height: 220px; }
+  .escena { position: relative; top: auto; right: auto; bottom: auto; left: auto; height: 38vh; min-height: 220px; }
   .panel { position: static; width: 100%; border-right: 0; box-shadow: none; padding: 20px 18px 40px; }
   html, body { height: auto; }
   /* leyenda en una linea, con etiquetas cortas, para no tapar los pueblos */

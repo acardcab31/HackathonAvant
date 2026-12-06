@@ -15,10 +15,10 @@
 <body>
   <a class="saltar" href="#panel">Ir al pronóstico</a>
 
-  <main class="escena">
+  <div class="escena">
     <div id="mapa" class="mapa" role="region" aria-label="Mapa de la Cordillera Blanca. Toca un punto para ver su pronóstico."></div>
 
-    <div class="leyenda" id="leyenda" aria-label="Leyenda del mapa">
+    <div class="leyenda" id="leyenda" role="group" aria-label="Leyenda del mapa">
       <div class="leyenda-modo" role="group" aria-label="Qué muestra el mapa">
         <button type="button" data-capa="prob" aria-pressed="true"><span class="largo">Probabilidad de helada</span><span class="corto">Helada</span></button>
         <button type="button" data-capa="tmin" aria-pressed="false"><span class="largo">Temperatura mínima</span><span class="corto">Mínima</span></button>
@@ -49,9 +49,9 @@
         </div>
       </div>
     </div>
-  </main>
+  </div>
 
-  <aside class="panel" id="panel" tabindex="-1" aria-label="Pronóstico de helada">
+  <main class="panel" id="panel" tabindex="-1" aria-label="Pronóstico de helada">
     <header class="marca">
       <h1>Qasa</h1>
       <p>Heladas a 3 km en la Cordillera Blanca</p>
@@ -62,6 +62,8 @@
       <button type="button" class="enlace" id="volver-actual">Volver al pronóstico actual</button>
     </p>
 
+    <p class="sin-conexion" id="sin-conexion" role="status" hidden></p>
+
     <nav class="noches" id="noches" aria-label="Elige la noche"></nav>
 
     <section class="elegir" id="elegir" aria-labelledby="elegir-titulo" hidden>
@@ -70,7 +72,7 @@
       <ul class="grilla-pueblos" id="grilla-pueblos"></ul>
     </section>
 
-    <section class="veredicto" id="veredicto" aria-live="polite" hidden>
+    <section class="veredicto" id="veredicto" aria-live="polite" tabindex="-1" hidden>
       <p class="lugar"><span id="lugar-nombre"></span> <button type="button" class="enlace" id="cambiar-lugar">Cambiar de lugar</button></p>
       <p class="frase" id="frase" data-nivel="nada"></p>
       <p class="frase-frio" id="frase-frio"></p>
@@ -79,7 +81,6 @@
         <button type="button" class="btn-calor" id="escuchar" hidden>Escuchar el aviso</button>
         <a class="btn-sobrio" id="whatsapp" href="#" target="_blank" rel="noopener">Enviar por WhatsApp</a>
       </div>
-      <p class="sin-conexion" id="sin-conexion" role="status" hidden></p>
       <p class="actualizado" id="actualizado" hidden></p>
     </section>
 
@@ -147,7 +148,7 @@
         <p class="nota" id="pasado-error" role="alert"></p>
       </form>
     </details>
-  </aside>
+  </main>
 
   <script src="app.js"></script>
 </body>

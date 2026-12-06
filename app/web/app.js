@@ -17,6 +17,7 @@ const PUEBLOS = [
 ];
 
 const estado = {
+  turno: 0, sinConexion: false,
   datos: null, fecha: "", noches: [], noche: 0, umbral: 0, capa: "prob",
   punto: null,            // {indice, nombre, lat, lon}
   cacheNoche: new Map(),
@@ -102,16 +103,17 @@ function estadisticaNoche(n, umbral) {
   const clave = `${n.inicio.getTime()}|${umbral}`;
   if (estado.cacheNoche.has(clave)) return estado.cacheNoche.get(clave);
   const d = estado.datos;
-  const tmin = new Float32Array(N).fill(Infinity), kmin = new Int16Array(N), prob = new Float32Array(N);
+  const t10 = new Int16Array(N).fill(32767), kmin = new Int16Array(N), prob = new Float32Array(N);   // minima en decimas: sin empates por redondeo
   for (const k of n.idx) {
     const T = d.T10[k], S = d.sigma24[+d.horas[k].slice(8, 10)];
     for (let p = 0; p < N; p++) {
       const t = T[p] / 10;
-      if (t < tmin[p]) { tmin[p] = t; kmin[p] = k; }
+      if (T[p] < t10[p]) { t10[p] = T[p]; kmin[p] = k; }
       const q = pBajo(t, S[p] / 100, umbral);
       if (q > prob[p]) prob[p] = q;
     }
   }
+  const tmin = Float32Array.from(t10, (v) => v / 10);
   const r = { tmin, kmin, prob };
   estado.cacheNoche.set(clave, r);
   return r;
@@ -157,18 +159,24 @@ async function arrancarMapa() {
 
 function iniciarMapa() {
   // En celular el mapa no se arrastra con un dedo: asi el dedo desplaza la pagina hasta el pronostico.
-  mapa = L.map("mapa", { zoomControl: true, attributionControl: true, minZoom: 8, maxZoom: 13, zoomSnap: 0.5, dragging: !L.Browser.mobile });
+  mapa = L.map("mapa", { zoomControl: false, attributionControl: true, minZoom: 8, maxZoom: 13, zoomSnap: 0.5, dragging: !L.Browser.mobile });
   L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}", {
     attribution: "Imágenes satelitales: Esri, Maxar, Earthstar Geographics · Pronóstico: GFS (NOAA) vía Open-Meteo",
     crossOrigin: true,   // teselas con CORS: el modo sin conexion las guarda sin inflar la cuota del navegador
     maxZoom: 13,
   }).addTo(mapa);
-  mapa.fitBounds([[-10.28, -78.05], [-8.39, -77.09]]);
+  L.control.zoom({ zoomInTitle: "Acercar el mapa", zoomOutTitle: "Alejar el mapa" }).addTo(mapa);
+  const area = [[-10.278, -78.047], [-8.390, -77.090]];
+  // la leyenda ocupa la esquina inferior derecha en escritorio: se deja ese margen para que no tape pueblos
+  mapa.fitBounds(area, L.Browser.mobile ? {} : { paddingBottomRight: [300, 40] });
+  L.rectangle(area, { color: "#bfe4ff", weight: 1, opacity: 0.55, dashArray: "4 6", fill: false, interactive: false }).addTo(mapa);
   mapa.on("click", (e) => {
     const cerca = puebloCercano(e.latlng.lat, e.latlng.lng);
     const px = mapa.latLngToContainerPoint([cerca.lat, cerca.lon]).distanceTo(e.containerPoint);
     if (px <= 25) elegirPueblo(cerca.nombre);                        // un dedo no acierta al punto de 8 px
-    else elegirCoordenada(e.latlng.lat, e.latlng.lng);
+    else if (estado.datos && indicePara(e.latlng.lat, e.latlng.lng) < 0) {
+      L.popup({ closeButton: false, className: "sonda" }).setLatLng(e.latlng).setContent("Qasa solo cubre el área marcada con la línea punteada.").openOn(mapa);
+    } else elegirCoordenada(e.latlng.lat, e.latlng.lng);
   });
   // sonda: al pasar el mouse, el valor de esa celda sin tener que hacer clic
   const sonda = L.tooltip({ direction: "top", offset: [0, -10], className: "sonda" });
@@ -273,8 +281,7 @@ function pintarLeyenda() {
 /* ----------------------------------------------------------------- seleccion */
 function elegirPueblo(nombre) {
   if (!estado.datos) return;
-  const [, lat, lon] = PUEBLOS.find((p) => p[0] === nombre);
-  estado.punto = { indice: indicePara(lat, lon), nombre, lat, lon };
+  elegirPuebloSinPintar(nombre);
   try { localStorage.setItem("qasa-pueblo", nombre); } catch { /* navegador sin almacenamiento: no pasa nada */ }
   actualizarPunto();
 }
@@ -424,7 +431,9 @@ function pintarPanel() {
   $("prob-texto").textContent = `de probabilidad, según el modelo, de que el aire baje de ${fmtT(estado.umbral).replace(".0", "")} la noche del ${n.rango}`;
   const filas = [
     ["Mínima", `${fmtT(tmin)} ± ${fmt1(hmin.s)} hacia las ${hhmm(hmin.hora)}`],
-    bajo.length ? ["Bajo el umbral", `de ${hhmm(bajo[0].hora)} a ${hhmm(new Date(bajo[bajo.length - 1].hora.getTime() + 3600e3))}`] : null,
+    bajo.length ? ["Bajo el umbral", bajo.length === serie.length ? "toda la noche"
+      : bajo[bajo.length - 1] === serie[serie.length - 1] ? `desde las ${hhmm(bajo[0].hora)} hasta el amanecer`
+      : `de ${hhmm(bajo[0].hora)} a ${hhmm(new Date(bajo[bajo.length - 1].hora.getTime() + 3600e3))}`] : null,
     ["Viento", `${fmt1(hmin.W)} m/s a esa hora`],
     ["Humedad", `${hmin.RH} % a esa hora`],
   ].filter(Boolean);
@@ -447,12 +456,12 @@ function pintarGrafico(serie, n) {
   const ys = (t) => m.t + (hi - t) / (hi - lo) * (H - m.t - m.b);
   const ruta = (f) => serie.map((x, i) => `${i ? "L" : "M"}${xs(i).toFixed(1)},${ys(f(x)).toFixed(1)}`).join("");
   const banda = ruta((x) => x.T + x.s) + serie.slice().reverse().map((x, i) => `L${xs(serie.length - 1 - i).toFixed(1)},${ys(x.T - x.s).toFixed(1)}`).join("") + "Z";
-  const iMin = serie.reduce((a, x, i) => (x.T < serie[a].T ? i : a), 0);
+  const iMin = serie.reduce((a, x, i) => (Math.round(x.T * 10) < Math.round(serie[a].T * 10) ? i : a), 0);
   const yU = ys(estado.umbral);
   let s = `<rect class="zona-helada" x="${m.l}" y="${yU}" width="${W - m.l - m.r}" height="${Math.max(0, H - m.b - yU)}"/>`;
   const paso = hi - lo > 12 ? 4 : 2;
   for (let t = Math.ceil(lo / paso) * paso; t <= hi; t += paso) s += `<line class="eje" x1="${m.l}" x2="${W - m.r}" y1="${ys(t)}" y2="${ys(t)}" opacity="0.5"/><text x="${m.l - 6}" y="${ys(t) + 4}" text-anchor="end">${t}°</text>`;
-  serie.forEach((x, i) => { if (x.hora.getUTCHours() % 2 === 0) s += `<text x="${xs(i)}" y="${H - 6}" text-anchor="middle">${String(x.hora.getUTCHours()).padStart(2, "0")}h</text>`; });
+  serie.forEach((x, i) => { if (x.hora.getUTCHours() % 2 === 0) s += `<text x="${xs(i)}" y="${H - 6}" text-anchor="${i === serie.length - 1 ? "end" : "middle"}">${String(x.hora.getUTCHours()).padStart(2, "0")}h</text>`; });
   s += `<path class="banda" d="${banda}"/><path class="linea-gfs" d="${ruta((x) => x.gfs)}"/><path class="linea-t" d="${ruta((x) => x.T)}"/>`;
   s += `<line class="linea-umbral" x1="${m.l}" x2="${W - m.r}" y1="${yU}" y2="${yU}"/><text class="texto-umbral" x="${m.l + 4}" y="${yU + 13}">umbral ${fmt1(estado.umbral).replace(".0", "")}°</text>`;
   const xm = xs(iMin), ym = ys(serie[iMin].T);
@@ -523,11 +532,19 @@ function pintarPueblos(n, est) {
 
 function pintarNoches() {
   const nav = $("noches");
-  if (!estado.noches.length) { nav.innerHTML = '<p class="nota">El pronóstico descargado no cubre una noche completa. Vuelve a intentarlo en unas horas.</p>'; return; }
+  if (!estado.noches.length) {
+    nav.innerHTML = estado.sinConexion
+      ? '<p class="nota">El pronóstico guardado ya venció. Conéctate a internet para ver el de hoy.</p>'
+      : '<p class="nota">El pronóstico descargado no cubre una noche completa. Vuelve a intentarlo en unas horas.</p>';
+    return;
+  }
   nav.innerHTML = estado.noches.map((n, i) => `<button type="button" data-noche="${i}" aria-pressed="${i === estado.noche}"><strong>${n.titulo}</strong><span>${n.rango}</span></button>`).join("");
 }
 
-function redibujar() { pintarNoches(); pintarCapa(); pintarPueblos(estado.noches[estado.noche], estado.noches[estado.noche] && estadisticaNoche(estado.noches[estado.noche], estado.umbral)); pintarPanel(); }
+function redibujar() {
+  const hay = estado.noches.length > 0;   // sin noches no queda nada que decir: se ocultan veredicto, detalle y pueblos
+  if (!hay) { $("veredicto").hidden = $("detalle").hidden = $("elegir").hidden = $("bloque-pueblos").hidden = true; }
+  pintarNoches(); pintarCapa(); pintarPueblos(estado.noches[estado.noche], estado.noches[estado.noche] && estadisticaNoche(estado.noches[estado.noche], estado.umbral)); pintarPanel(); }
 
 /* ----------------------------------------------------------------- carga */
 const espera = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -573,6 +590,8 @@ async function leerLocal(clave) {
 }
 
 function avisoSinConexion(copia) {
+  estado.sinConexion = true;
+  if (!estado.noches.length) pintarNoches();
   const horas = Math.max(0, Math.round((Date.now() - Date.parse(copia.generado)) / 3600e3));
   const cuando = horas < 1 ? "hace menos de una hora" : horas === 1 ? "hace 1 hora" : `hace ${horas} horas`;
   $("sin-conexion").textContent = `Sin conexión. Estás viendo el pronóstico guardado ${cuando}.`;
@@ -582,32 +601,46 @@ function avisoSinConexion(copia) {
 }
 
 async function cargar(fecha = "", reintentar = false) {
+  const turno = ++estado.turno;                    // la ultima carga pedida es la que vale: se toma antes de esperar nada
+  const vigente = () => turno === estado.turno;
   estado.fechaPedida = fecha;
   const q = new URLSearchParams();
   if (fecha) q.set("fecha", fecha);
   const yaHay = !!estado.datos && estado.fecha === fecha;           // refresco: lo que se ve sigue a la vista
   let copia = fecha || yaHay ? null : await leerLocal("actual");
   if (copia && copia.formato !== 2) copia = null;                    // copia de una version anterior de la app
+  if (!vigente()) return;
   if (copia) mostrarDatos(copia, "");             // se muestra al instante y se reemplaza cuando llega el nuevo
   else if (!yaHay) mostrarCarga("descargando", "");
   const respaldo = copia || (yaHay ? estado.datos : null);
   const fallar = (mensaje) => (respaldo ? avisoSinConexion(respaldo) : mostrarFalla(mensaje));
+  const pedir = (url, extra = {}) => fetch(url, { ...extra, signal: AbortSignal.timeout(30000) });
   let datos;
   try {
-    let r = await fetch(`/api/pronostico?${q}`, reintentar ? { headers: { "X-Qasa-Reintentar": "1" } } : undefined);
-    while (r.status === 202) {                     // el servidor responde 202 mientras prepara el pronostico
-      const e = await r.json();
-      if (e.fase === "error") return fallar(e.mensaje);
-      if (!respaldo) mostrarCarga(e.fase, e.mensaje);
-      await espera(1500);
-      r = await fetch(`/api/pronostico?${q}`);
+    let r = await pedir(`/api/pronostico?${q}`, reintentar ? { headers: { "X-Qasa-Reintentar": "1" } } : {});
+    while (r.status === 202) {                     // el servidor prepara el pronostico: se sondea el estado, que es liviano
+      let e = await r.json();
+      for (;;) {
+        if (!vigente()) return;
+        if (e.fase === "error") return fallar(e.mensaje);
+        if (e.fase === "listo") break;
+        if (!respaldo) mostrarCarga(e.fase, e.mensaje);
+        await espera(1500);
+        e = await (await pedir(`/api/estado?${q}`)).json();
+      }
+      r = await pedir(`/api/pronostico?${q}`);
     }
+    if (!vigente()) return;
     if (r.status === 400) return fallar((await r.json()).mensaje);
     if (!r.ok) return fallar("El servidor de Qasa respondió con un error. Revisa la terminal donde lo iniciaste.");
     datos = await r.json();
   } catch (err) {
-    return fallar("No hay conexión con el servidor de Qasa. Revisa que siga corriendo (python app/app.py).");
+    if (!vigente()) return;
+    return fallar(err && err.name === "TimeoutError"
+      ? "El servidor de Qasa tarda demasiado en responder. Vuelve a intentar en un momento."
+      : "No hay conexión con el servidor de Qasa. Si eres quien lo instaló, revisa que siga encendido.");
   }
+  if (!vigente()) return;
   estado.ultimaCarga = Date.now();
   if (!fecha) guardarLocal("actual", datos);
   mostrarDatos(datos, datos.clave === "actual" ? "" : datos.clave);
@@ -636,6 +669,7 @@ function mostrarDatos(datos, fecha) {
   $("aviso-historico").hidden = !fecha;
   $("bloque-pueblos").hidden = false;
   $("sin-conexion").hidden = true;
+  estado.sinConexion = false;
   if (!estado.punto) $("actualizado").hidden = true;
   $("fuente").textContent = `Fuente: ${datos.fuente}. Datos generados el ${datos.generado.replace("T", " a las ").replace("Z", " UTC")}.`;
   $("carga").hidden = true;
@@ -666,6 +700,7 @@ function eventos() {
     elegirPueblo(b.dataset.pueblo);
     if (mapa) mapa.panTo([estado.punto.lat, estado.punto.lon]);
     $("veredicto").scrollIntoView({ behavior: "smooth", block: "start" });
+    $("veredicto").focus({ preventScroll: true });
   });
   $("grilla-pueblos").addEventListener("click", (e) => {
     const b = e.target.closest("button[data-pueblo]");
@@ -673,6 +708,7 @@ function eventos() {
     elegirPueblo(b.dataset.pueblo);
     if (mapa) mapa.panTo([estado.punto.lat, estado.punto.lon]);
     $("veredicto").scrollIntoView({ behavior: "smooth", block: "start" });
+    $("veredicto").focus({ preventScroll: true });
   });
   $("cambiar-lugar").addEventListener("click", () => {
     mostrarEleccion(true);
