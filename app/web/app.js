@@ -264,6 +264,7 @@ function pintarLeyenda() {
 
 /* ----------------------------------------------------------------- seleccion */
 function elegirPueblo(nombre) {
+  if (!estado.datos) return;
   const [, lat, lon] = PUEBLOS.find((p) => p[0] === nombre);
   estado.punto = { indice: indicePara(lat, lon), nombre, lat, lon };
   try { localStorage.setItem("qasa-pueblo", nombre); } catch { /* navegador sin almacenamiento: no pasa nada */ }
@@ -329,8 +330,10 @@ function serieNoche(n, p) {
   }));
 }
 
+const fechaConAnio = (d) => `${d.getUTCDate()} ${MESES[d.getUTCMonth()]} ${d.getUTCFullYear()}`;
+
 function nocheFrase(n) {
-  if (estado.fecha) return `La noche del ${diaCorto(n.inicio)}`;
+  if (estado.fecha) return `La noche del ${fechaConAnio(n.inicio)}`;
   return { "Esta noche": "Esta noche", "Esta madrugada": "Esta madrugada", "Mañana": "Mañana en la noche" }[n.titulo] || `La noche del ${diaCorto(n.inicio)}`;
 }
 
@@ -356,23 +359,38 @@ function pintarPanel() {
     bajo: pasado ? `${noche}, según el modelo, era poco probable que hubiera ${h} ${enLugar}.` : `${noche} es poco probable que haya ${h} ${enLugar}, según el modelo.`,
     nada: pasado ? `${noche} el modelo no veía ${h} ${enLugar}.` : `${noche} el modelo no ve ${h} ${enLugar}.`,
   }[nivel];
-  const desde = bajo.length && (nivel === "alto" || nivel === "medio") ? ` Desde ${horaHablada(bajo[0].hora).replace(/^a /, "")} hará mucho frío.` : "";
-  const frio = `Lo más frío llega ${horaHablada(hmin.hora)}: ${grados(tmin)}.${desde}`;
+  // Noche en curso: solo cuenta lo que falta de aqui al amanecer.
+  const ahoraL = local(Date.now()).getTime();
+  const enCurso = !pasado && ahoraL >= n.inicio.getTime() + 18 * 3600e3;
+  const resto = enCurso ? serie.filter((x) => x.hora.getTime() >= ahoraL - 3600e3) : serie;
+  const minResto = resto.length ? resto.reduce((a, x) => (x.T < a.T ? x : a)) : hmin;
+  const frente = bajo.filter((x) => x.hora.getTime() > ahoraL);
+  const desde = !pasado && frente.length && (nivel === "alto" || nivel === "medio") ? ` Desde ${horaHablada(frente[0].hora).replace(/^a /, "")} hará mucho frío.` : "";
+  const lejana = !pasado && estado.noche >= 2 ? " Faltan más de dos días: este pronóstico es menos seguro." : "";
+  const frio = pasado ? `Lo más frío llegó ${horaHablada(hmin.hora)}: ${grados(tmin)}.`
+    : enCurso ? `De aquí al amanecer, lo más frío llega ${horaHablada(minResto.hora)}: ${grados(minResto.T)}.${desde}`
+    : `Lo más frío llega ${horaHablada(hmin.hora)}: ${grados(tmin)}.${desde}${lejana}`;
   // El modelo ve celdas de 3 km: el aire frio que baja de noche y se junta en hondonadas no lo ve.
   const ojo = `El modelo mira una celda de 3 km a ${alt.toLocaleString("es-PE")} m. En hondonadas y fondos de quebrada, donde se junta el aire frío en noches despejadas y sin viento, puede helar aunque el modelo no lo vea.`;
-  const accion = nivel === "alto" || nivel === "medio"
-    ? "Cubre almácigos y plantas tiernas antes de que oscurezca, y si el suelo está seco, riégalo durante el día."
-    : ojo;
+  const protege = nivel === "alto" || nivel === "medio";
+  const accion = pasado ? "Es una revisión: muestra lo que el modelo calcula con el pronóstico global archivado de esa fecha, no el aviso que se habría dado la tarde anterior."
+    : !protege ? ojo
+    : enCurso ? "Si aún no lo hiciste, cubre ahora las plantas tiernas. Retira la cobertura cuando salga el sol."
+    : "Cubre almácigos y plantas tiernas antes de que oscurezca, y si el suelo está seco, riégalo durante el día.";
   $("lugar-nombre").textContent = estado.punto.nombre;
   const elFrase = $("frase"); elFrase.dataset.nivel = nivel; elFrase.innerHTML = frase;
   $("frase-frio").textContent = frio;
   $("frase-accion").textContent = accion;
   estado.textoVoz = `${elFrase.textContent} ${frio} ${accion}`;
+  // una noche pasada no se reenvia ni se escucha como aviso, y no lleva pasos que seguir
+  $("compartir-veredicto").hidden = pasado;
+  $("bloque-acciones").hidden = pasado;
+  $("aviso-historico-texto").textContent = pasado ? `Estás revisando la noche del ${fechaConAnio(n.inicio)}.` : "";
 
   // detalle
   $("lugar-alt").textContent = `${texto}. Celda de 3 km a ${alt.toLocaleString("es-PE")} m de altitud.`;
   $("prob").textContent = Math.round(prob * 100);
-  $("prob-texto").textContent = `de probabilidad de que el aire baje de ${fmtT(estado.umbral).replace(".0", "")} la noche del ${n.rango}`;
+  $("prob-texto").textContent = `de probabilidad, según el modelo, de que el aire baje de ${fmtT(estado.umbral).replace(".0", "")} la noche del ${n.rango}`;
   const filas = [
     ["Mínima", `${fmtT(tmin)} ± ${fmt1(hmin.s)} hacia las ${hhmm(hmin.hora)}`],
     bajo.length ? ["Bajo el umbral", `de ${hhmm(bajo[0].hora)} a ${hhmm(new Date(bajo[bajo.length - 1].hora.getTime() + 3600e3))}`] : null,
@@ -383,12 +401,10 @@ function pintarPanel() {
 
   const gmin = Math.min(...serie.map((x) => x.gfs));
   const dif = gmin - tmin;
-  $("comparacion").textContent = Math.abs(dif) >= 1
-    ? `El pronóstico global, con celdas de 27 km, da ${fmtT(gmin)} de mínima para esta zona. A 3 km, el modelo ve ${fmtT(tmin)} en esta celda: ${fmt1(Math.abs(dif))} °C ${dif > 0 ? "más frío" : "más templado"}.`
-    : `El pronóstico global, con celdas de 27 km, da ${fmtT(gmin)} de mínima para esta zona, parecido a lo que ve el modelo a 3 km.`;
+  $("comparacion").textContent = `El punto más cercano del pronóstico global (grilla de 27 km, a otra altitud) da ${fmtT(gmin)} de mínima. El modelo, que tiene en cuenta el relieve, ve ${fmtT(tmin)} en esta celda de 3 km.`;
 
   pintarGrafico(serie, n);
-  pintarAcciones(nivel, serie, hmin, tmin, prob, n);
+  pintarAcciones(nivel, serie, hmin, tmin, prob, n, enCurso);
   pintarPueblos(n, est);
 }
 
@@ -414,21 +430,21 @@ function pintarGrafico(serie, n) {
   $("grafico-desc").textContent = `Línea blanca: temperatura del aire a 3 km con su margen de error (franja). Línea punteada gris: pronóstico global de 27 km. Hora de Lima, noche del ${n.nombreLargo}.`;
 }
 
-function pintarAcciones(nivel, serie, hmin, tmin, prob, n) {
+function pintarAcciones(nivel, serie, hmin, tmin, prob, n, enCurso) {
   const horaMin = hhmm(hmin.hora);
   const calma = hmin.W < 2;
   const items = [];
   if (nivel === "alto" || nivel === "medio") {
-    items.push(`<strong>Si el suelo está seco, riégalo durante el día.</strong> El suelo húmedo guarda más calor y lo suelta durante la noche.`);
-    items.push(`<strong>Cubre almácigos y plantas tiernas antes de que oscurezca</strong> con manta, plástico o paja. Retira la cobertura cuando salga el sol.`);
+    if (!enCurso) items.push(`<strong>Si el suelo está seco, riégalo durante el día.</strong> El suelo húmedo guarda más calor y lo suelta durante la noche.`);
+    items.push(`<strong>Cubre almácigos y plantas tiernas ${enCurso ? "ahora, si aún no lo hiciste," : "antes de que oscurezca"}</strong> con manta, plástico o paja. Retira la cobertura cuando salga el sol.`);
     items.push(`<strong>Lo más frío llega hacia las ${horaMin}.</strong> ${calma ? "Habrá poco viento: el aire frío baja y se junta en hondonadas y partes bajas de la chacra." : "El viento mezcla el aire, así que el frío será más parejo en la ladera."}`);
     if (nivel === "alto") items.push(`<strong>Guarda bajo techo a las crías de ovejas y alpacas</strong> y revisa que tengan cama seca.`);
     items.push(`<strong>Avisa a tus vecinos</strong> con el botón de abajo.`);
   } else if (nivel === "bajo") {
-    items.push(`<strong>No se espera helada en esta celda,</strong> pero el margen de error del modelo deja abierta la posibilidad.`);
+    items.push(`<strong>Es poco probable en esta celda,</strong> pero el margen de error del modelo deja abierta la posibilidad.`);
     items.push(`<strong>Si tu chacra está en una hondonada o más arriba que ${estado.datos.grilla.dem[estado.punto.indice].toLocaleString("es-PE")} m,</strong> cubre lo más delicado: ahí el aire se enfría más.`);
   } else {
-    items.push(`<strong>Noche sin helada para esta celda.</strong> No hace falta proteger los cultivos.`);
+    items.push(`<strong>El modelo no ve ${nombreHelada()} en esta celda.</strong> En hondonadas y fondos de quebrada puede helar igual: si tu chacra está en una, cubre lo más delicado.`);
     items.push(`<strong>Revisa las otras noches</strong> o los pueblos más altos en la lista de abajo.`);
   }
   $("acciones").innerHTML = items.map((t) => `<li>${t}</li>`).join("");
@@ -578,6 +594,7 @@ function mostrarDatos(datos, fecha) {
     if (guardado && PUEBLOS.some((p) => p[0] === guardado)) elegirPuebloSinPintar(guardado);
   }
   $("aviso-historico").hidden = !fecha;
+  $("bloque-pueblos").hidden = false;
   $("sin-conexion").hidden = true;
   $("fuente").textContent = `Fuente: ${datos.fuente}. Datos generados el ${datos.generado.replace("T", " a las ").replace("Z", " UTC")}.`;
   $("carga").hidden = true;

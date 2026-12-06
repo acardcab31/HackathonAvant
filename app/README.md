@@ -144,7 +144,7 @@ Un ajuste propio de la app: a las 00 UTC (19:00 en Lima), cada día de la simula
 ## Límites
 
 - El modelo aprendió con datos de febrero a junio de 2024. Su precisión en la época de lluvias (diciembre a marzo) no está medida.
-- La probabilidad usa el error típico del modelo por hora y lugar, no una incertidumbre propia de cada día.
+- La probabilidad usa el error típico del modelo por hora y lugar, no una incertidumbre propia de cada día. Ese error mide cuánto se aleja el modelo de la simulación WRF con la que aprendió: no incluye el error de esa simulación frente a la realidad ni el del pronóstico global a dos o tres días. La probabilidad real es algo más incierta que la mostrada, sobre todo en la tercera noche, y la app lo advierte.
 - El pronóstico mide el aire a 2 m. En noches despejadas y sin viento, las hojas y el suelo se enfrían más, por eso existe el umbral "escarcha en plantas" (aire bajo 2 °C).
 - Los pueblos de la lista usan coordenadas aproximadas de su centro. La altitud que se muestra es la media de la celda de 3 km, no la del pueblo.
 - El modelo casi nunca ve helada bajo los 4,000 m: en la simulación WRF con la que se entrenó, esas celdas casi nunca bajan de 0 °C. Las heladas de fondo de valle, donde el aire frío se junta en noches despejadas y sin viento, ocurren a escala menor que 3 km. Por eso, cuando el modelo no ve helada, la app lo dice así ("el modelo no ve helada") y recuerda que en hondonadas puede helar igual, en lugar de asegurar que no helará.

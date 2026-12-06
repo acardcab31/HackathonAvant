@@ -58,7 +58,7 @@
     </header>
 
     <p class="aviso-historico" id="aviso-historico" hidden>
-      Estás revisando una noche pasada.
+      <span id="aviso-historico-texto">Estás revisando una noche pasada.</span>
       <button type="button" class="enlace" id="volver-actual">Volver al pronóstico actual</button>
     </p>
 
@@ -70,19 +70,19 @@
       <ul class="grilla-pueblos" id="grilla-pueblos"></ul>
     </section>
 
-    <section class="veredicto" id="veredicto" aria-live="polite">
+    <section class="veredicto" id="veredicto" aria-live="polite" hidden>
       <p class="lugar"><span id="lugar-nombre"></span> <button type="button" class="enlace" id="cambiar-lugar">Cambiar de lugar</button></p>
       <p class="frase" id="frase" data-nivel="nada"></p>
       <p class="frase-frio" id="frase-frio"></p>
       <p class="frase-accion" id="frase-accion"></p>
-      <div class="compartir">
+      <div class="compartir" id="compartir-veredicto">
         <button type="button" class="btn-calor" id="escuchar" hidden>Escuchar el aviso</button>
         <a class="btn-sobrio" id="whatsapp" href="#" target="_blank" rel="noopener">Enviar por WhatsApp</a>
       </div>
       <p class="sin-conexion" id="sin-conexion" role="status" hidden></p>
     </section>
 
-    <details class="bloque detalle" id="detalle">
+    <details class="bloque detalle" id="detalle" hidden>
       <summary>Ver más detalle</summary>
       <div class="detalle-cifras">
         <p class="lugar-alt" id="lugar-alt"></p>
@@ -112,7 +112,7 @@
       </figure>
     </section>
 
-    <section class="bloque acciones" aria-labelledby="acciones-titulo">
+    <section class="bloque acciones" id="bloque-acciones" aria-labelledby="acciones-titulo">
       <h2 id="acciones-titulo">Qué hacer, paso a paso</h2>
       <ol id="acciones"></ol>
       <div class="compartir">
@@ -122,7 +122,7 @@
     </section>
     </details>
 
-    <section class="bloque pueblos" aria-labelledby="pueblos-titulo">
+    <section class="bloque pueblos" id="bloque-pueblos" aria-labelledby="pueblos-titulo" hidden>
       <h2 id="pueblos-titulo">Pueblos, de más a menos riesgo</h2>
       <ol id="pueblos"></ol>
     </section>
@@ -131,9 +131,10 @@
       <summary>Cómo se calcula y qué tan confiable es</summary>
       <div class="acerca-texto">
         <p>Cada pocas horas, Qasa descarga el pronóstico global GFS (celdas de unos 27 km) y lo baja a celdas de 3 km con el modelo del equipo AVANT. Es el mismo modelo con el que competimos en la Hackathon IA PUCP 2026: aprendió a reproducir la simulación regional WRF a partir del GFS y del relieve.</p>
-        <p>La probabilidad de helada combina la temperatura que predice el modelo con su error típico para esa hora y ese lugar, medido al validar con datos que no vio al entrenar. El error típico de la temperatura va de unos 0.2 °C a las 7 p. m. a cerca de 1 °C al amanecer, justo cuando suele helar.</p>
-        <p>El modelo aprendió con datos de febrero a junio de 2024, la época de más heladas. En los meses de lluvia, de diciembre a marzo, su precisión no está medida.</p>
-        <p>El riego antes de la helada y la cobertura de plantas siguen las recomendaciones de FAO (2005), <cite>Frost protection: fundamentals, practice and economics</cite>.</p>
+        <p>La probabilidad de helada combina la temperatura que predice el modelo con su error típico para esa hora y ese lugar, medido al validar con datos que no vio al entrenar. De noche, el error típico de la temperatura va de unos 0.6 °C al anochecer a cerca de 1.1 °C al amanecer, justo cuando suele helar.</p>
+        <p>Ese error mide cuánto se aleja el modelo de la simulación regional WRF con la que aprendió. No incluye cuánto se aleja esa simulación de la realidad ni cuánto se equivoca el pronóstico global a dos o tres días, así que la probabilidad real es algo más incierta que la que se muestra, sobre todo para la tercera noche.</p>
+        <p>El modelo aprendió con datos de febrero a junio de 2024. En los meses de lluvia, de diciembre a marzo, su precisión no está medida.</p>
+        <p>Las acciones sugeridas (cubrir las plantas tiernas, regar si el suelo está seco, abrigar a las crías) son prácticas comunes de protección contra heladas. Para tu cultivo en particular, consulta a la agencia agraria de tu zona.</p>
         <p class="nota" id="fuente"></p>
       </div>
       <form class="pasado" id="form-pasado">

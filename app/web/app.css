@@ -25,6 +25,7 @@
 }
 
 * { box-sizing: border-box; }
+[hidden] { display: none !important; }   /* ninguna regla de display puede volver a mostrar algo oculto */
 html, body { margin: 0; height: 100%; }
 body {
   background: var(--noche-0);
