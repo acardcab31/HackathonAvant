@@ -261,6 +261,12 @@ body {
 /* acerca */
 .acerca summary { cursor: pointer; font-family: var(--serif); font-size: 19px; min-height: 44px; display: flex; align-items: center; }
 .acerca-texto p { color: var(--texto-2); font-size: 14.5px; }
+/* otra noche: selector de fecha, justo debajo de las pestanas de noches */
+.otra-noche { margin: 10px 0 0; }
+.otra-noche > summary { cursor: pointer; color: var(--escarcha); font-size: 14.5px; text-decoration: underline; min-height: 44px; display: inline-flex; align-items: center; }
+.otra-noche[open] > summary { text-decoration: none; font-weight: 700; }
+.otra-noche .pasado { margin-top: 4px; padding: 12px; border: 1px solid var(--linea); border-radius: var(--radio-chico); }
+.enlace-texto { color: var(--escarcha); text-decoration: underline; }
 .pasado { margin-top: 16px; }
 .pasado label { display: block; font-weight: 700; margin-bottom: 6px; }
 .pasado-fila { display: flex; gap: 8px; flex-wrap: wrap; }

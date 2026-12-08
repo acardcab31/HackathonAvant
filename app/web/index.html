@@ -68,6 +68,19 @@
 
     <nav class="noches" id="noches" aria-label="Elige la noche"></nav>
 
+    <details class="otra-noche" id="otra-noche">
+      <summary>Ver otra noche (fechas pasadas)</summary>
+      <form class="pasado" id="form-pasado">
+        <label for="fecha-pasada">Elige la fecha</label>
+        <div class="pasado-fila">
+          <input type="date" id="fecha-pasada" required>
+          <button type="submit" class="btn-sobrio">Ver esa noche</button>
+        </div>
+        <p class="nota" id="pasado-error" role="alert"></p>
+        <p class="nota">Ejemplo de una noche de invierno con helada: <a class="enlace-texto" href="/?fecha=2025-07-15">15 de julio de 2025</a>. Una fecha nueva puede tardar unos minutos en prepararse.</p>
+      </form>
+    </details>
+
     <section class="elegir" id="elegir" aria-labelledby="elegir-titulo" hidden>
       <h2 id="elegir-titulo">¿Dónde está tu chacra?</h2>
       <p class="nota">Toca tu pueblo. También puedes tocar un punto en el mapa.</p>
@@ -142,14 +155,6 @@
         <p>Las acciones sugeridas (cubrir las plantas tiernas, regar si el suelo está seco, abrigar a las crías) son prácticas comunes de protección contra heladas. Para tu cultivo en particular, consulta a la agencia agraria de tu zona.</p>
         <p class="nota" id="fuente"></p>
       </div>
-      <form class="pasado" id="form-pasado">
-        <label for="fecha-pasada">Revisar una noche pasada</label>
-        <div class="pasado-fila">
-          <input type="date" id="fecha-pasada" required>
-          <button type="submit" class="btn-sobrio">Ver esa noche</button>
-        </div>
-        <p class="nota" id="pasado-error" role="alert"></p>
-      </form>
     </details>
   </main>
 

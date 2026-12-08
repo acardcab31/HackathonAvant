@@ -106,7 +106,7 @@ Para detenerla, presiona `Ctrl + C` en la terminal.
 3. **Cambiar de noche.** Las pestañas de arriba muestran esta noche, mañana y pasado mañana.
 4. **Explorar el mapa.** Al pasar el mouse sobre el mapa se ve la probabilidad de helada y la altitud de cada celda. Al hacer clic, el veredicto se calcula para ese punto.
 5. **Ver más detalle.** Allí están la probabilidad, el margen de error del modelo, la curva de la noche hora por hora frente al pronóstico global de 27 km, el umbral de helada (escarcha en plantas, helada o helada fuerte) y los pasos para proteger el cultivo.
-6. **Una noche con helada.** En diciembre (época de lluvias) casi no hiela. Para ver una noche de invierno, abre **http://127.0.0.1:8350/?fecha=2025-07-15** y elige **Conococha** o **Chavín de Huántar**, o toca las zonas altas que el mapa pinta de blanco. En los pueblos del fondo del valle (Huaraz, Carhuaz, Caraz) el modelo casi nunca ve helada (ver "Límites"). También se llega desde "Revisar una noche pasada", dentro de "Cómo se calcula y qué tan confiable es".
+6. **Una noche con helada.** En diciembre (época de lluvias) casi no hiela. Para ver una noche de invierno, abre **http://127.0.0.1:8350/?fecha=2025-07-15** y elige **Conococha** o **Chavín de Huántar**, o toca las zonas altas que el mapa pinta de blanco. En los pueblos del fondo del valle (Huaraz, Carhuaz, Caraz) el modelo casi nunca ve helada (ver "Límites"). También se llega desde "Ver otra noche (fechas pasadas)", justo debajo de las pestañas de las noches.
 7. **Compartir.** "Enviar por WhatsApp" arma el aviso listo para mandar al grupo de la comunidad.
 8. **Mala conexión.** Después de una primera carga, la página guarda el último pronóstico en el navegador. Si se cae la conexión con el servidor, sigue mostrando la copia e indica su antigüedad. Abierta en la misma computadora (`127.0.0.1`), también guarda la página y el mapa para abrirla sin red. Desde otro equipo por la IP de la red local (`--host 0.0.0.0`), el navegador solo permite eso con HTTPS, así que ahí se guarda el pronóstico pero no la página.
 
@@ -114,7 +114,7 @@ Para detenerla, presiona `Ctrl + C` en la terminal.
 
 La página abre siempre con el pronóstico vigente (esta noche, mañana y pasado mañana). Para revisar una noche anterior hay dos formas:
 
-1. **Desde la página.** Al final, abrir el bloque **"Cómo se calcula y qué tan confiable es"**. Dentro está **"Revisar una noche pasada"**: se elige la fecha en el calendario y se pulsa **"Ver esa noche"**. Arriba aparece el aviso "Estás revisando una noche pasada" con el botón **"Volver al pronóstico actual"**.
+1. **Desde la página.** Debajo de las pestañas de las noches, pulsar **"Ver otra noche (fechas pasadas)"**: se elige la fecha en el calendario y se pulsa **"Ver esa noche"**. Ahí mismo hay un enlace de ejemplo a una noche de invierno con helada (15 de julio de 2025). Arriba aparece el aviso "Estás revisando una noche pasada" con el botón **"Volver al pronóstico actual"**.
 2. **Por enlace.** Añadir `?fecha=AAAA-MM-DD` a la dirección, por ejemplo `/?fecha=2025-07-15`.
 
 Se elige solo la fecha, no la hora: la app muestra la noche completa de ese día (de 18:00 a 08:00, hora de Lima) y la curva hora por hora está en "Ver más detalle". Acepta fechas desde el 1 de enero de 2022 hasta hace tres días; para noches más recientes se usa el pronóstico vigente. La primera vez que se pide una fecha, la app descarga el GFS de ese día y corre el modelo (de unos segundos con GPU a unos minutos en un servidor modesto); después queda guardada y abre al instante.
