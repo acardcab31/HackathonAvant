@@ -2,7 +2,7 @@
 
 **Integrantes:** Angela Fernanda Cárdenas Cabezas (líder) y Diego Josué Vera Moreno
 **Producto:** Qasa, alerta de heladas a 3 km. En línea: https://avant.djvemo.net.pe · También se ejecuta en local, ver [README](README.md) y [app/README.md](app/README.md)
-**Video pitch:** [PENDIENTE: enlace del video]
+**Video pitch:** https://youtu.be/kiG5qKJHWZw
 
 ---
 
