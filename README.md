@@ -38,7 +38,7 @@ kaggle competitions download -c hackathon-ia-pucp-2026 -f static.npz -p data/
 python app/app.py
 ```
 
-5\. Abrir **http://127.0.0.1:8350** en el navegador. La primera carga tarda alrededor de un minuto (descarga el GFS de Open-Meteo y corre el modelo). Para ver una noche de invierno con helada: **http://127.0.0.1:8350/?fecha=2025-07-15** y elegir Conococha.
+5\. Abrir **http://127.0.0.1:8350** en el navegador. La primera carga tarda alrededor de un minuto (descarga el GFS de Open-Meteo y corre el modelo). Para ver una noche de invierno con helada: **http://127.0.0.1:8350/?fecha=2025-07-15** y elegir Conococha. Cualquier otra noche pasada se elige al final de la página, en "Cómo se calcula y qué tan confiable es" → "Revisar una noche pasada".
 
 El paso 3 también se puede hacer desde el navegador: descargar `static.npz` de la pestaña *Data* de la [competencia](https://www.kaggle.com/competitions/hackathon-ia-pucp-2026/data) y guardarlo en `data/`. En Windows, los comandos equivalentes, un recorrido de prueba de 3 minutos y la solución de problemas frecuentes están en [app/README.md](app/README.md).
 

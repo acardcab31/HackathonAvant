@@ -110,6 +110,15 @@ Para detenerla, presiona `Ctrl + C` en la terminal.
 7. **Compartir.** "Enviar por WhatsApp" arma el aviso listo para mandar al grupo de la comunidad.
 8. **Mala conexión.** Después de una primera carga, la página guarda el último pronóstico en el navegador. Si se cae la conexión con el servidor, sigue mostrando la copia e indica su antigüedad. Abierta en la misma computadora (`127.0.0.1`), también guarda la página y el mapa para abrirla sin red. Desde otro equipo por la IP de la red local (`--host 0.0.0.0`), el navegador solo permite eso con HTTPS, así que ahí se guarda el pronóstico pero no la página.
 
+## Cómo ver una noche pasada
+
+La página abre siempre con el pronóstico vigente (esta noche, mañana y pasado mañana). Para revisar una noche anterior hay dos formas:
+
+1. **Desde la página.** Al final, abrir el bloque **"Cómo se calcula y qué tan confiable es"**. Dentro está **"Revisar una noche pasada"**: se elige la fecha en el calendario y se pulsa **"Ver esa noche"**. Arriba aparece el aviso "Estás revisando una noche pasada" con el botón **"Volver al pronóstico actual"**.
+2. **Por enlace.** Añadir `?fecha=AAAA-MM-DD` a la dirección, por ejemplo `/?fecha=2025-07-15`.
+
+Se elige solo la fecha, no la hora: la app muestra la noche completa de ese día (de 18:00 a 08:00, hora de Lima) y la curva hora por hora está en "Ver más detalle". Acepta fechas desde el 1 de enero de 2022 hasta hace tres días; para noches más recientes se usa el pronóstico vigente. La primera vez que se pide una fecha, la app descarga el GFS de ese día y corre el modelo (de unos segundos con GPU a unos minutos en un servidor modesto); después queda guardada y abre al instante.
+
 ## Cómo funciona
 
 ```text
