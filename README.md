@@ -76,7 +76,7 @@ cd train && jupyter nbconvert --to notebook --execute --inplace --ExecutePreproc
 
 `train/submission_notebook.ipynb` usa solo la data oficial, semillas fijas y rutas relativas. Corrido de principio a fin entrena los 52 + 1 modelos, escribe `train/submission.csv` y guarda los pesos en `models/modelo_r5.pt`. Está guardado con sus salidas. La submission final del equipo en Kaggle es la salida de este notebook (score público 0.50918).
 
-- **Tiempo medido** (GPU RTX 5080): 64 minutos para el entrenamiento final y la predicción; 2 h 15 min con la validación temporal incluida.
+- **Tiempo medido** en una GPU de escritorio reciente: 64 minutos para el entrenamiento final y la predicción; 2 h 15 min con la validación temporal incluida.
 - **Kaggle o Colab (GPU T4):** el notebook encuentra la data en `/kaggle/input`, elige la precisión `float16` de forma automática y omite la validación temporal (se activa con `RUN_CV=1`). El tiempo total en una T4 no lo medimos; estimamos varias horas.
 - **Prueba rápida del pipeline** (pocos minutos, no reproduce el score): `QUICK=1` como variable de entorno.
 - El entrenamiento en GPU no es determinista bit a bit: una segunda corrida reproduce el score con diferencias del orden de 0.0001.
