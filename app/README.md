@@ -62,13 +62,13 @@ Si se descarga como `data/static.npz.zip`, descomprímelo dentro de `data/`.
 
 ## 4. Pesos del modelo (ya vienen en el repositorio)
 
-Los pesos (`models/modelo_r5.pt`, 205 MB) superan el límite de 100 MB por archivo de GitHub, así que están en el repositorio cortados en tres partes: `models/modelo_r5.pt.parte00`, `.parte01` y `.parte02`. No hay que unirlas ni descargar nada más: la app las une sola al cargar. Son exactamente los pesos de nuestra submission en Kaggle, generados por `train/submission_notebook.ipynb`.
+Los pesos (`models/modelo_r5.pt`, 261 MB) superan el límite de 100 MB por archivo de GitHub, así que están en el repositorio cortados en tres partes: `models/modelo_r5.pt.parte00`, `.parte01` y `.parte02`. No hay que unirlas ni descargar nada más: la app las une sola al cargar. Son exactamente los pesos de nuestra submission en Kaggle, generados por `train/submission_notebook.ipynb`.
 
 Comprobación opcional de que se clonaron enteras:
 
 ```bash
 cat models/modelo_r5.pt.parte* | sha256sum     # Linux; en macOS: cat models/modelo_r5.pt.parte* | shasum -a 256
-# debe dar 2a6e4ac245614398cf2ad74162e26d3f01569a3fd7dfdba71975fdccd4e004fb
+# debe dar 85cf3ef14c824d46c4bd6a15eab7204bd36d3ccc243b5d79ded77eff7a5a1cc3
 ```
 
 La app carga los pesos en modo seguro (`weights_only=True`): solo acepta tensores y arreglos, nunca código.
@@ -134,7 +134,7 @@ Open-Meteo (GFS, 17 x 13 celdas de ~27 km, RH, T, U, V)
 | Archivo | Qué hace |
 |---|---|
 | `app/app.py` | Servidor web: descarga el GFS, corre el modelo, calcula y entrega los datos a la página |
-| `app/modelo_r5.py` | Carga los pesos y hace la inferencia (depende solo de numpy, pandas y torch). `python app/modelo_r5.py cpu` comprueba que reproduce nuestra submission de Kaggle a partir de `data/test.npz` (necesita la data completa del paso 3 y `train/submission.csv`); al construir la app dio diferencias de 0.008 % en humedad y 0.001 °C en temperatura |
+| `app/modelo_r5.py` | Carga los pesos y hace la inferencia (depende solo de numpy, pandas y torch). `python app/modelo_r5.py cpu` comprueba que reproduce nuestra submission de Kaggle a partir de `data/test.npz` (necesita la data completa del paso 3 y `train/submission.csv`); con los pesos entregados da diferencias de 0.007 % en humedad y 0.002 °C en temperatura |
 | `app/incertidumbre_r5.npz` | Error típico del modelo por hora del día y celda, medido en validación |
 | `app/gfs_forecast.py` | Descarga del GFS desde Open-Meteo (archivo oficial del reto, sin cambios) |
 | `app/web/` | Interfaz: `index.html`, `app.css`, `app.js` y `sw.js` (copia para usar sin conexión) |

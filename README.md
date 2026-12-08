@@ -10,7 +10,7 @@ Qasa ("helada" en quechua) le dice a un agricultor de la Cordillera Blanca (Ánc
 | Producto | En línea: **https://avant.djvemo.net.pe** (servidor del equipo). También se ejecuta en local en cinco pasos (abajo); guía completa: [app/README.md](app/README.md) |
 | Reporte del producto | [REPORTE_PRODUCTO.md](REPORTE_PRODUCTO.md) |
 | Notebook reproducible | [train/submission_notebook.ipynb](train/submission_notebook.ipynb) |
-| Pesos del modelo | `models/modelo_r5.pt.parte00` a `.parte02` (205 MB en tres partes; ver [models/README.md](models/README.md)) |
+| Pesos del modelo | `models/modelo_r5.pt.parte00` a `.parte02` (261 MB en tres partes; ver [models/README.md](models/README.md)) |
 
 ## Para quién es
 
@@ -54,16 +54,16 @@ Método, en cuatro ideas:
 
 1. **Ancla física.** El modelo predice la corrección respecto al GFS interpolado más el sesgo medio por hora y celda. Es más robusto al cambio de estación que partir de la climatología.
 2. **Cada día es una corrida WRF independiente** que arranca a las 00 UTC. El modelo recibe la hora de pronóstico y las horas del GFS anteriores y posteriores del mismo día (de t−6 a t+6).
-3. **Mezcla de dos familias.** 52 redes convolucionales ligeras (codificador sobre la grilla GFS, remuestreo a 3 km con las coordenadas reales y decodificador condicionado por el relieve) y una regresión ridge sobre componentes principales del GFS, promediadas con pesos por variable. Con solo ~130 días de entrenamiento el límite es el sobreajuste: las redes usan mixup, dropout de canales y ruido, y la mejora viene de promediar estructuras distintas.
+3. **Mezcla de dos familias.** 56 redes convolucionales ligeras (codificador sobre la grilla GFS, remuestreo a 3 km con las coordenadas reales y decodificador condicionado por el relieve) y una regresión ridge sobre componentes principales del GFS, promediadas con pesos por variable. Con solo ~130 días de entrenamiento el límite es el sobreajuste: las redes usan mixup, dropout de canales y ruido, y la mejora viene de promediar estructuras distintas.
 4. **Dos correcciones con causa física**, halladas en la validación: una regresión local a las 00 UTC (la corrida WRF recién arranca y es casi el GFS interpolado) y una constante de −0.3 K a las 12 UTC (amanecer).
 
 | | Validación temporal local | Leaderboard público |
 |---|---|---|
 | Climatología (`sample_submission.csv`) | 0.000 | 0.000 |
 | Starter oficial | ~0.40 | — |
-| **Modelo final (este repositorio)** | **0.502** (media de 4 cortes) | **0.5092** |
+| **Modelo final (este repositorio)** | **0.505** (media de 4 cortes) | **0.5099** |
 
-Skill por variable en validación: RH 0.650, T 0.606, U 0.428, V 0.325. Validamos con cortes temporales de origen deslizante (17–31 may, 1–15 jun, 16–30 jun y un corte largo del 29 may al 30 jun), con número de épocas fijo y sin elegir modelos sobre la validación. El detalle está en el notebook y en el [reporte](REPORTE_PRODUCTO.md).
+Skill por variable en validación, aproximado: RH 0.65, T 0.61, U 0.43, V 0.33. Validamos con cortes temporales de origen deslizante (17–31 may, 1–15 jun, 16–30 jun y un corte largo del 29 may al 30 jun), con número de épocas fijo y sin elegir modelos sobre la validación. El detalle está en el notebook y en el [reporte](REPORTE_PRODUCTO.md).
 
 ## Reproducir el entrenamiento y la submission
 
@@ -74,14 +74,14 @@ unzip hackathon-ia-pucp-2026.zip -d data/
 cd train && jupyter nbconvert --to notebook --execute --inplace --ExecutePreprocessor.timeout=-1 submission_notebook.ipynb
 ```
 
-`train/submission_notebook.ipynb` usa solo la data oficial, semillas fijas y rutas relativas. Corrido de principio a fin entrena los 52 + 1 modelos, escribe `train/submission.csv` y guarda los pesos en `models/modelo_r5.pt`. Está guardado con sus salidas. La submission final del equipo en Kaggle es la salida de este notebook (score público 0.50918).
+`train/submission_notebook.ipynb` usa solo la data oficial, semillas fijas y rutas relativas. Corrido de principio a fin entrena las 56 redes y la regresión, escribe `train/submission.csv` y guarda los pesos en `models/modelo_r5.pt`. Está guardado con sus salidas. La submission final del equipo en Kaggle es la salida de este notebook (score público 0.50993, envío del 8 dic 2026).
 
-- **Tiempo medido** en una GPU de escritorio reciente: 64 minutos para el entrenamiento final y la predicción; 2 h 15 min con la validación temporal incluida.
+- **Tiempo medido** en una GPU de escritorio reciente: 1 h 57 min para el entrenamiento final y la predicción. La validación temporal (`RUN_CV=1`) aproximadamente duplica ese tiempo; la corrida guardada se hizo sin ella, y las cifras de validación de arriba salen del mismo pipeline evaluado en esos cortes durante el desarrollo.
 - **Kaggle o Colab (GPU T4):** el notebook encuentra la data en `/kaggle/input`, elige la precisión `float16` de forma automática y omite la validación temporal (se activa con `RUN_CV=1`). El tiempo total en una T4 no lo medimos; estimamos varias horas.
 - **Prueba rápida del pipeline** (pocos minutos, no reproduce el score): `QUICK=1` como variable de entorno.
-- El entrenamiento en GPU no es determinista bit a bit: una segunda corrida reproduce el score con diferencias del orden de 0.0001.
+- El entrenamiento en GPU no es determinista bit a bit: dos corridas completas de esta receta dieron 0.5103 y 0.5099 en el leaderboard público.
 - Los pesos del repositorio son los de esa corrida, cortados en partes de menos de 100 MB con `split -b 90M -d -a 2 models/modelo_r5.pt models/modelo_r5.pt.parte`. La app los une sola al cargar.
-- Comprobación de que el producto usa el mismo modelo que Kaggle: con la data completa en `data/` y `train/submission.csv` generado, `python app/modelo_r5.py cpu` reproduce la submission (diferencias de 0.008 % en humedad y 0.001 °C en temperatura).
+- Comprobación de que el producto usa el mismo modelo que Kaggle: con la data completa en `data/` y `train/submission.csv` generado, `python app/modelo_r5.py cpu` reproduce la submission (diferencias de 0.007 % en humedad y 0.002 °C en temperatura). En las salidas guardadas del notebook los archivos aparecen como `modelo_r5_c8.pt` y `submission_c8.csv` (nombres dados con las variables `WEIGHTS_NAME` y `SUB_PATH`); son los mismos que aquí se entregan como `modelo_r5.pt` y `submission.csv`.
 
 ## Estructura del repositorio
 
@@ -108,7 +108,7 @@ cd train && jupyter nbconvert --to notebook --execute --inplace --ExecutePreproc
 ## Límites
 
 - El modelo aprendió con datos de febrero a junio de 2024. Su precisión en la época de lluvias (diciembre a marzo) y en otros años no está medida.
-- El viento es la variable menos confiable (skill 0.43 en U y 0.32 en V, frente a 0.65 en humedad y 0.61 en temperatura).
+- El viento es la variable menos confiable (skill 0.43 en U y 0.33 en V, frente a 0.65 en humedad y 0.61 en temperatura).
 - El modelo casi nunca ve helada bajo los 4,000 m: las heladas de fondo de valle ocurren a escala menor que 3 km. Cuando el modelo no ve helada, la app lo dice así y recuerda que en hondonadas puede helar igual.
 - La probabilidad de helada usa el error típico del modelo frente a la simulación WRF; no incluye el error de esa simulación frente a la realidad.
 
