@@ -7,7 +7,7 @@ Qasa ("helada" en quechua) le dice a un agricultor de la Cordillera Blanca (Ánc
 | Entregable | Dónde está |
 |---|---|
 | Video pitch | [PENDIENTE: enlace del video] |
-| Producto | Se ejecuta en local en cinco pasos (abajo). Guía completa: [app/README.md](app/README.md) |
+| Producto | En línea: **https://avant.djvemo.net.pe** (servidor del equipo). También se ejecuta en local en cinco pasos (abajo); guía completa: [app/README.md](app/README.md) |
 | Reporte del producto | [REPORTE_PRODUCTO.md](REPORTE_PRODUCTO.md) |
 | Notebook reproducible | [train/submission_notebook.ipynb](train/submission_notebook.ipynb) |
 | Pesos del modelo | `models/modelo_r5.pt.parte00` a `.parte02` (205 MB en tres partes; ver [models/README.md](models/README.md)) |
