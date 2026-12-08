@@ -36,8 +36,9 @@ models/checkpoints_*/
 *.ckpt
 *.tmp
 
-# Pesos: no van a GitHub (el final pesa 205 MB y el límite es 100 MB). El entregable,
-# models/modelo_r5.pt, se publica aparte y su enlace está en app/README.md.
+# Pesos: GitHub limita cada archivo a 100 MB y el modelo final pesa 205 MB. El entregable va en el
+# repositorio cortado en tres partes (models/modelo_r5.pt.parte00 a .parte02), que la app
+# une sola al cargar; el archivo entero y los pesos de experimentos anteriores no se suben.
 models/*.pt
 
 # Otros
@@ -45,3 +46,6 @@ models/*.pt
 
 # Area de experimentacion autonoma (scripts, logs, predicciones, submissions candidatas)
 experimentos/
+
+# Notebooks de pruebas locales (el entregable es train/submission_notebook.ipynb)
+train/tests*.ipynb

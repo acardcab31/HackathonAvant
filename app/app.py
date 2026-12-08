@@ -230,7 +230,7 @@ class Motor:
             self._fase(clave, "modelo", "Bajando el pronóstico a 3 km con el modelo AVANT")
             modelo = self._cargar_modelo()
             with self.lock_modelo:
-                Y = modelo.predecir(X, times)
+                Y = modelo.predecir(X, times, lote=8 if self.device == "cpu" else 256)   # en CPU, lotes chicos: 1.3 GB de memoria en vez de 2.1, mismo resultado y tiempo
             cuerpo = gzip.compress(json.dumps(self._payload(clave, X, times, Y), separators=(",", ":")).encode(), 6)
             if clave != "actual":
                 escribir_atomico(CACHE / f"noche_{clave}.json.gz", cuerpo)   # la proxima vez no se recalcula
@@ -430,7 +430,7 @@ def main():
     a = ap.parse_args()
 
     pasos = {STATIC: "el paso 3 de app/README.md (se baja de Kaggle)",
-             PESOS: "el paso 4 de app/README.md (enlace de descarga de los pesos)",
+             PESOS: "el paso 4 de app/README.md (las tres partes de los pesos en models/)",
              INCERT: "que el repositorio esté completo (viene incluido)"}
     existe = lambda r: r.exists() or (r == PESOS and any(r.parent.glob(r.name + ".parte*")))   # pesos enteros o en partes
     faltan = [f"  - Falta {ruta.relative_to(RAIZ)}: revisa {paso}." for ruta, paso in pasos.items() if not existe(ruta)]

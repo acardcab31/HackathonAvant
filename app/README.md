@@ -11,7 +11,7 @@ Esta guía lleva desde clonar el repositorio hasta tener la app funcionando. Tom
 | Requisito | Detalle |
 |---|---|
 | Python | 3.10 o superior |
-| Memoria | ~2.5 GB de RAM libres (el modelo corre en CPU; con GPU NVIDIA es más rápido, pero no es obligatoria) |
+| Memoria | ~2 GB de RAM libres (el modelo corre en CPU; con GPU NVIDIA es más rápido, pero no es obligatoria) |
 | Internet | Para descargar el pronóstico de Open-Meteo, el mapa satelital y las tipografías |
 | Cuenta de Kaggle | Con las reglas de la competencia `hackathon-ia-pucp-2026` aceptadas, para bajar un archivo de 10 KB (paso 3) |
 
@@ -60,28 +60,25 @@ kaggle competitions download -c hackathon-ia-pucp-2026 -f static.npz -p data/
 
 Si se descarga como `data/static.npz.zip`, descomprímelo dentro de `data/`.
 
-## 4. Bajar los pesos del modelo (`models/modelo_r5.pt`)
+## 4. Pesos del modelo (ya vienen en el repositorio)
 
-Los pesos pesan 205 MB y GitHub no acepta archivos de más de 100 MB, así que están publicados aparte:
+Los pesos (`models/modelo_r5.pt`, 205 MB) superan el límite de 100 MB por archivo de GitHub, así que están en el repositorio cortados en tres partes: `models/modelo_r5.pt.parte00`, `.parte01` y `.parte02`. No hay que unirlas ni descargar nada más: la app las une sola al cargar. Son exactamente los pesos de nuestra submission en Kaggle, generados por `train/submission_notebook.ipynb`.
 
-**Enlace de descarga: [ENLACE PENDIENTE: el equipo lo agrega al publicar los pesos]**
-
-Guarda el archivo como `models/modelo_r5.pt`. Son exactamente los pesos de nuestra submission en Kaggle, generados por `train/submission_notebook.ipynb`. Comprueba que se bajó entero (205,432,146 bytes):
+Comprobación opcional de que se clonaron enteras:
 
 ```bash
-sha256sum models/modelo_r5.pt                 # Linux; en macOS: shasum -a 256 models/modelo_r5.pt
-# Windows (PowerShell): Get-FileHash models\modelo_r5.pt
+cat models/modelo_r5.pt.parte* | sha256sum     # Linux; en macOS: cat models/modelo_r5.pt.parte* | shasum -a 256
 # debe dar 2a6e4ac245614398cf2ad74162e26d3f01569a3fd7dfdba71975fdccd4e004fb
 ```
 
-La app carga los pesos en modo seguro (`weights_only=True`): solo acepta tensores y arreglos, nunca código. Si los pesos se publican partidos en trozos (`modelo_r5.pt.parte00`, `.parte01`…), basta dejarlos en `models/`: la app los une sola.
+La app carga los pesos en modo seguro (`weights_only=True`): solo acepta tensores y arreglos, nunca código.
 
 Al terminar, deben existir estos tres archivos:
 
 ```text
 data/static.npz
-models/modelo_r5.pt
-app/incertidumbre_r5.npz     (ya viene en el repositorio)
+models/modelo_r5.pt.parte00, .parte01 y .parte02     (ya vienen en el repositorio)
+app/incertidumbre_r5.npz                             (ya viene en el repositorio)
 ```
 
 ## 5. Ejecutar la app
@@ -140,11 +137,12 @@ Un ajuste propio de la app: a las 00 UTC (19:00 en Lima), cada día de la simula
 
 | Mensaje o síntoma | Qué hacer |
 |---|---|
-| `Falta data/static.npz` o `Falta models/modelo_r5.pt` al iniciar | Revisa los pasos 3 y 4 |
+| `Falta data/static.npz` al iniciar | Revisa el paso 3 |
+| `Falta models/modelo_r5.pt` al iniciar | El clon quedó incompleto: comprueba que existen las tres partes del paso 4 |
 | `El puerto 8350 está ocupado` | Usa otro: `python app/app.py --puerto 8351` |
 | La página dice "No hay conexión con Open-Meteo" | Revisa la conexión a internet y pulsa "Volver a intentar" |
 | La página dice "Open-Meteo limitó las descargas" | El plan gratuito permite 5,000 llamadas por hora y cada descarga usa ~221. Espera unos minutos |
-| El proceso se cierra mientras dice "Bajando el pronóstico a 3 km" | Falta memoria: cierra otros programas (se necesitan ~2.5 GB libres) |
+| El proceso se cierra mientras dice "Bajando el pronóstico a 3 km" | Falta memoria: cierra otros programas (se necesitan ~2 GB libres) |
 | El mapa se ve sin imagen satelital | Es la conexión con el servidor de imágenes; el pronóstico sigue funcionando |
 | "Escuchar el aviso" no aparece o no suena | El navegador no tiene una voz en español instalada |
 
